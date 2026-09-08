@@ -31,12 +31,19 @@ export interface AppState {
   extraWorkouts: ExtraWorkout[]; // bonus workouts logged beyond the day's check-in
   milestones: Milestone[]; // built-in (seeded once) + custom, merged
   deletedMilestoneIds: string[]; // tombstones — deletion is permanent and wins over any sync
-  freezeBank: number; // available freeze days, capped (default max 4)
+  freezeBank: number; // available freeze days, capped (default max FREEZE_BANK_CAP)
   freezeUsedDates: string[]; // dates where a freeze was auto-applied instead of a real check-in
   lastEvaluatedWeek?: string; // ISO week id, prevents double-awarding a perfect week
   theme?: "light" | "dark";
 }
 
-export const FREEZE_BANK_CAP = 4;
+export const FREEZE_BANK_CAP = 2;
+
+/** Everyone starts with a full bank — a fresh install (or any week before there's history to
+ * evaluate) begins here rather than at 0. */
+export const STARTING_FREEZE_BANK = 2;
+
+/** A "perfect" week only needs this many real check-ins out of the 7, not all of them. */
+export const PERFECT_WEEK_CHECKINS_REQUIRED = 5;
 
 export const STATE_STORAGE_KEY = "kratos:v1";
