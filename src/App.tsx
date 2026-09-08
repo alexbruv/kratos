@@ -43,7 +43,7 @@ function App() {
         <History
           today={app.today}
           checkInDates={app.checkInDates}
-          freezeUsedDates={app.freezeUsedDates}
+          protectedDates={app.protectedDates}
           dayState={app.dayState}
         />
       )}

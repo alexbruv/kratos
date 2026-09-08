@@ -32,9 +32,10 @@ export interface AppState {
   milestones: Milestone[]; // built-in (seeded once) + custom, merged
   deletedMilestoneIds: string[]; // tombstones — deletion is permanent and wins over any sync
   freezeBank: number; // available *regular* freezes, capped (default max FREEZE_BANK_CAP)
-  freezeUsedDates: string[]; // dates protected by either a free "gimme" day or a regular freeze —
-  // both count identically toward streak continuity and show the same way in History; only a
-  // regular freeze costs anything out of freezeBank (see GIMME_DAYS_PER_WEEK in freeze.ts)
+  freezeUsedDates: string[]; // dates protected by a regular freeze — costs a bank slot
+  gimmeUsedDates: string[]; // dates protected by a free weekly "gimme" day — costs nothing
+  // (see GIMME_DAYS_PER_WEEK in freeze.ts). Both count identically toward streak continuity but
+  // render as distinct History states.
   lastEvaluatedWeek?: string; // ISO week id, prevents double-awarding a perfect week
   theme?: "light" | "dark";
 }

@@ -41,21 +41,28 @@ export function useAppState() {
     [checkInDates, today],
   );
   const freezeUsedDates = useMemo(() => new Set(freeze.freezeUsedDates), [freeze.freezeUsedDates]);
+  const gimmeUsedDates = useMemo(() => new Set(freeze.gimmeUsedDates), [freeze.gimmeUsedDates]);
+  // Gimme days and regular freezes are interchangeable for streak continuity — only the History
+  // grid needs to tell them apart (via getDayState below).
+  const protectedDates = useMemo(
+    () => new Set([...freezeUsedDates, ...gimmeUsedDates]),
+    [freezeUsedDates, gimmeUsedDates],
+  );
 
   const currentStreakDays = useMemo(
-    () => currentStreak(checkInDates, freezeUsedDates, today),
-    [checkInDates, freezeUsedDates, today],
+    () => currentStreak(checkInDates, protectedDates, today),
+    [checkInDates, protectedDates, today],
   );
   const longestStreakDays = useMemo(
-    () => longestStreak(checkInDates, freezeUsedDates, today),
-    [checkInDates, freezeUsedDates, today],
+    () => longestStreak(checkInDates, protectedDates, today),
+    [checkInDates, protectedDates, today],
   );
   const totalDays = useMemo(() => totalDaysLogged(checkInDates), [checkInDates]);
   const totalExtraWorkouts = state.extraWorkouts.length;
 
   const dayState = useCallback(
-    (date: string): DayState => getDayState(date, checkInDates, freezeUsedDates, today),
-    [checkInDates, freezeUsedDates, today],
+    (date: string): DayState => getDayState(date, checkInDates, freezeUsedDates, gimmeUsedDates, today),
+    [checkInDates, freezeUsedDates, gimmeUsedDates, today],
   );
 
   // The full snapshot — local state plus the freshly-reconciled freeze fields — used for
@@ -65,6 +72,7 @@ export function useAppState() {
       ...state,
       freezeBank: freeze.freezeBank,
       freezeUsedDates: freeze.freezeUsedDates,
+      gimmeUsedDates: freeze.gimmeUsedDates,
       lastEvaluatedWeek: freeze.lastEvaluatedWeek,
     }),
     [state, freeze],
@@ -310,7 +318,7 @@ export function useAppState() {
     state,
     today,
     checkInDates,
-    freezeUsedDates,
+    protectedDates,
     freezeBank: freeze.freezeBank,
     currentStreakDays,
     longestStreakDays,

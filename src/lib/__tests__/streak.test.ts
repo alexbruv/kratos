@@ -60,29 +60,35 @@ describe("totalDaysLogged", () => {
 describe("getDayState", () => {
   const checkIns = new Set(["2026-08-25", "2026-08-28"]);
   const frozen = new Set(["2026-08-26"]);
+  const gimme = new Set(["2026-08-24"]);
+  const noGimme = new Set<string>();
   const today = "2026-08-28";
 
   it("classifies a real check-in as done", () => {
-    expect(getDayState("2026-08-25", checkIns, frozen, today)).toBe("done");
+    expect(getDayState("2026-08-25", checkIns, frozen, noGimme, today)).toBe("done");
   });
 
-  it("classifies a freeze-covered day as frozen, not done or missed", () => {
-    expect(getDayState("2026-08-26", checkIns, frozen, today)).toBe("frozen");
+  it("classifies a regular-freeze-covered day as frozen, not done or missed", () => {
+    expect(getDayState("2026-08-26", checkIns, frozen, noGimme, today)).toBe("frozen");
+  });
+
+  it("classifies a gimme-covered day as gimme, distinct from frozen", () => {
+    expect(getDayState("2026-08-24", checkIns, frozen, gimme, today)).toBe("gimme");
   });
 
   it("classifies an uncovered past day as missed", () => {
-    expect(getDayState("2026-08-27", checkIns, frozen, today)).toBe("missed");
+    expect(getDayState("2026-08-27", checkIns, frozen, gimme, today)).toBe("missed");
   });
 
   it("classifies today as done once checked in", () => {
-    expect(getDayState("2026-08-28", checkIns, frozen, today)).toBe("done");
+    expect(getDayState("2026-08-28", checkIns, frozen, noGimme, today)).toBe("done");
   });
 
   it("classifies today as empty (not missed) when not yet checked in", () => {
-    expect(getDayState("2026-08-28", new Set(), new Set(), today)).toBe("empty");
+    expect(getDayState("2026-08-28", new Set(), new Set(), new Set(), today)).toBe("empty");
   });
 
   it("classifies a future day as empty", () => {
-    expect(getDayState("2026-08-29", checkIns, frozen, today)).toBe("empty");
+    expect(getDayState("2026-08-29", checkIns, frozen, gimme, today)).toBe("empty");
   });
 });

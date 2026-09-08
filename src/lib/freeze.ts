@@ -3,7 +3,8 @@ import { FREEZE_BANK_CAP, PERFECT_WEEK_CHECKINS_REQUIRED, STARTING_FREEZE_BANK }
 
 export interface FreezeState {
   freezeBank: number;
-  freezeUsedDates: string[];
+  freezeUsedDates: string[]; // regular-freeze-covered dates only — costs a bank slot
+  gimmeUsedDates: string[]; // free-rest-day-covered dates only — never costs anything
   lastEvaluatedWeek?: string;
 }
 
@@ -31,7 +32,12 @@ export function reconcileFreezeState(
   requiredCheckIns: number = PERFECT_WEEK_CHECKINS_REQUIRED,
 ): FreezeState {
   if (checkInDates.size === 0) {
-    return { freezeBank: Math.min(cap, STARTING_FREEZE_BANK), freezeUsedDates: [], lastEvaluatedWeek: undefined };
+    return {
+      freezeBank: Math.min(cap, STARTING_FREEZE_BANK),
+      freezeUsedDates: [],
+      gimmeUsedDates: [],
+      lastEvaluatedWeek: undefined,
+    };
   }
 
   let earliest = today;
@@ -40,7 +46,8 @@ export function reconcileFreezeState(
   }
 
   let bank = Math.min(cap, STARTING_FREEZE_BANK);
-  const usedDates: string[] = [];
+  const freezeUsedDates: string[] = [];
+  const gimmeUsedDates: string[] = [];
   let lastEvaluatedWeek: string | undefined;
   let weekMissCount = 0;
   let weekCheckInCount = 0;
@@ -54,10 +61,10 @@ export function reconcileFreezeState(
     } else if (d !== today) {
       weekMissCount++;
       if (weekMissCount <= GIMME_DAYS_PER_WEEK) {
-        usedDates.push(d); // free gimme day — no bank cost
+        gimmeUsedDates.push(d); // free gimme day — no bank cost
       } else if (bank > 0) {
         bank--;
-        usedDates.push(d); // regular freeze
+        freezeUsedDates.push(d); // regular freeze
       }
     }
 
@@ -75,5 +82,5 @@ export function reconcileFreezeState(
     d = addDaysStr(d, 1);
   }
 
-  return { freezeBank: bank, freezeUsedDates: usedDates, lastEvaluatedWeek };
+  return { freezeBank: bank, freezeUsedDates, gimmeUsedDates, lastEvaluatedWeek };
 }

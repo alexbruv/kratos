@@ -16,7 +16,7 @@ export interface MonthlyRecap {
 export function monthlyRecap(
   referenceDate: string,
   checkInDates: ReadonlySet<string>,
-  freezeUsedDates: ReadonlySet<string>,
+  protectedDates: ReadonlySet<string>,
   today: string,
 ): MonthlyRecap {
   const allDays = monthDates(referenceDate);
@@ -27,7 +27,7 @@ export function monthlyRecap(
   let running = 0;
   for (const d of allDays) {
     if (d > today) break;
-    if (isProtectedDay(d, checkInDates, freezeUsedDates)) {
+    if (isProtectedDay(d, checkInDates, protectedDates)) {
       running++;
       longest = Math.max(longest, running);
     } else {

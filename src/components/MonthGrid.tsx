@@ -7,6 +7,8 @@ function cellClasses(state: DayState): string {
       return "bg-red border-border";
     case "frozen":
       return "bg-blue border-border";
+    case "gimme":
+      return "bg-yellow border-border";
     case "missed":
       return "bg-transparent border-border/40";
     case "empty":
@@ -42,16 +44,20 @@ export function MonthGrid({
           if (!date) return <div key={i} className="aspect-square" />;
           const isPreHistory = earliestCheckIn !== undefined && date < earliestCheckIn;
           const state: DayState = isPreHistory ? "empty" : dayState(date);
-          const isFrozen = state === "frozen";
           return (
             <div
               key={date}
               title={date}
               className={`relative aspect-square rounded-[5px] border-2 ${cellClasses(state)}`}
             >
-              {isFrozen && (
+              {state === "frozen" && (
                 <span className="absolute inset-0 flex items-center justify-center text-[8px]">
                   ❄
+                </span>
+              )}
+              {state === "gimme" && (
+                <span className="absolute inset-0 flex items-center justify-center text-[8px] text-ink-on-accent">
+                  ●
                 </span>
               )}
             </div>

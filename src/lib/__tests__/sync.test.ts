@@ -10,6 +10,7 @@ function state(overrides: Partial<AppState> = {}): AppState {
     deletedMilestoneIds: [],
     freezeBank: 0,
     freezeUsedDates: [],
+    gimmeUsedDates: [],
     theme: "light",
     ...overrides,
   };

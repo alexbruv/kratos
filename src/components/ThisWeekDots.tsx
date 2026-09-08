@@ -8,6 +8,8 @@ function dotClasses(state: DayState): string {
       return "bg-red border-border";
     case "frozen":
       return "bg-blue border-border";
+    case "gimme":
+      return "bg-yellow border-border";
     case "missed":
       return "bg-transparent border-border";
     case "empty":

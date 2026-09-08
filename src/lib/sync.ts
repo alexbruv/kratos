@@ -20,6 +20,7 @@ function normalizeRemoteState(data: Partial<AppState>): AppState {
     deletedMilestoneIds: data.deletedMilestoneIds ?? [],
     freezeBank: data.freezeBank ?? 0,
     freezeUsedDates: data.freezeUsedDates ?? [],
+    gimmeUsedDates: data.gimmeUsedDates ?? [],
     lastEvaluatedWeek: data.lastEvaluatedWeek,
     theme: data.theme,
   };

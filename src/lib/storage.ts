@@ -10,6 +10,7 @@ export function createInitialState(): AppState {
     deletedMilestoneIds: [],
     freezeBank: 0,
     freezeUsedDates: [],
+    gimmeUsedDates: [],
     lastEvaluatedWeek: undefined,
     theme: "light",
   };

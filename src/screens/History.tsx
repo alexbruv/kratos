@@ -10,15 +10,15 @@ const MIN_MONTHS_SHOWN = 6;
 export function History({
   today,
   checkInDates,
-  freezeUsedDates,
+  protectedDates,
   dayState,
 }: {
   today: string;
   checkInDates: ReadonlySet<string>;
-  freezeUsedDates: ReadonlySet<string>;
+  protectedDates: ReadonlySet<string>;
   dayState: (date: string) => DayState;
 }) {
-  const recap = monthlyRecap(today, checkInDates, freezeUsedDates, today);
+  const recap = monthlyRecap(today, checkInDates, protectedDates, today);
   const earliestCheckIn = checkInDates.size
     ? [...checkInDates].reduce((a, b) => (b < a ? b : a))
     : undefined;
@@ -60,6 +60,7 @@ export function History({
       <div className="relative z-10 mt-5 flex flex-wrap items-center gap-4 font-body text-[11px] font-semibold text-text-muted">
         <Legend swatchClass="bg-red border-border" label="Done" />
         <Legend swatchClass="bg-blue border-border" label="Frozen" />
+        <Legend swatchClass="bg-yellow border-border" label="Gimme day" />
         <Legend swatchClass="border-border/40" label="Missed" />
         <Legend swatchClass="border-text-muted/30 border-dashed" label="Future" />
       </div>

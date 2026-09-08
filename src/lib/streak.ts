@@ -1,13 +1,16 @@
 import { addDaysStr, isBeforeDay } from "./dates";
 
-export type DayState = "done" | "frozen" | "missed" | "empty";
+export type DayState = "done" | "frozen" | "gimme" | "missed" | "empty";
 
+/** A day counts toward the streak if it has a real check-in, a regular freeze, or a free gimme
+ * day — the two protection kinds are interchangeable for streak-continuity purposes; only
+ * `getDayState` (for History's visual distinction) needs to tell them apart. */
 export function isProtectedDay(
   date: string,
   checkInDates: ReadonlySet<string>,
-  freezeUsedDates: ReadonlySet<string>,
+  protectedDates: ReadonlySet<string>,
 ): boolean {
-  return checkInDates.has(date) || freezeUsedDates.has(date);
+  return checkInDates.has(date) || protectedDates.has(date);
 }
 
 /**
@@ -19,6 +22,7 @@ export function getDayState(
   date: string,
   checkInDates: ReadonlySet<string>,
   freezeUsedDates: ReadonlySet<string>,
+  gimmeUsedDates: ReadonlySet<string>,
   today: string,
 ): DayState {
   if (date >= today) {
@@ -26,6 +30,7 @@ export function getDayState(
   }
   if (checkInDates.has(date)) return "done";
   if (freezeUsedDates.has(date)) return "frozen";
+  if (gimmeUsedDates.has(date)) return "gimme";
   return "missed";
 }
 
@@ -35,13 +40,13 @@ export function getDayState(
  */
 export function currentStreak(
   checkInDates: ReadonlySet<string>,
-  freezeUsedDates: ReadonlySet<string>,
+  protectedDates: ReadonlySet<string>,
   today: string,
 ): number {
   const yesterday = addDaysStr(today, -1);
-  let cursor = isProtectedDay(today, checkInDates, freezeUsedDates) ? today : yesterday;
+  let cursor = isProtectedDay(today, checkInDates, protectedDates) ? today : yesterday;
   let count = 0;
-  while (isProtectedDay(cursor, checkInDates, freezeUsedDates)) {
+  while (isProtectedDay(cursor, checkInDates, protectedDates)) {
     count++;
     cursor = addDaysStr(cursor, -1);
   }
@@ -51,10 +56,10 @@ export function currentStreak(
 /** Longest run of consecutive protected days anywhere in history, up to and including today. */
 export function longestStreak(
   checkInDates: ReadonlySet<string>,
-  freezeUsedDates: ReadonlySet<string>,
+  protectedDates: ReadonlySet<string>,
   today: string,
 ): number {
-  const allDates = [...checkInDates, ...freezeUsedDates];
+  const allDates = [...checkInDates, ...protectedDates];
   if (allDates.length === 0) return 0;
 
   let earliest = allDates[0];
@@ -66,7 +71,7 @@ export function longestStreak(
   let running = 0;
   let cursor = earliest;
   while (cursor <= today) {
-    if (isProtectedDay(cursor, checkInDates, freezeUsedDates)) {
+    if (isProtectedDay(cursor, checkInDates, protectedDates)) {
       running++;
       longest = Math.max(longest, running);
     } else {
