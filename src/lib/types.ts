@@ -31,8 +31,10 @@ export interface AppState {
   extraWorkouts: ExtraWorkout[]; // bonus workouts logged beyond the day's check-in
   milestones: Milestone[]; // built-in (seeded once) + custom, merged
   deletedMilestoneIds: string[]; // tombstones — deletion is permanent and wins over any sync
-  freezeBank: number; // available freeze days, capped (default max FREEZE_BANK_CAP)
-  freezeUsedDates: string[]; // dates where a freeze was auto-applied instead of a real check-in
+  freezeBank: number; // available *regular* freezes, capped (default max FREEZE_BANK_CAP)
+  freezeUsedDates: string[]; // dates protected by either a free "gimme" day or a regular freeze —
+  // both count identically toward streak continuity and show the same way in History; only a
+  // regular freeze costs anything out of freezeBank (see GIMME_DAYS_PER_WEEK in freeze.ts)
   lastEvaluatedWeek?: string; // ISO week id, prevents double-awarding a perfect week
   theme?: "light" | "dark";
 }
@@ -43,7 +45,8 @@ export const FREEZE_BANK_CAP = 2;
  * evaluate) begins here rather than at 0. */
 export const STARTING_FREEZE_BANK = 2;
 
-/** A "perfect" week only needs this many real check-ins out of the 7, not all of them. */
+/** A "perfect" week only needs this many real check-ins out of the 7, not all of them. Working
+ * out this many days is what earns a regular freeze at that week's end. */
 export const PERFECT_WEEK_CHECKINS_REQUIRED = 5;
 
 export const STATE_STORAGE_KEY = "kratos:v1";

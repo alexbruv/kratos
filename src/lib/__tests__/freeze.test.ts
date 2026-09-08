@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDaysStr } from "../dates";
-import { reconcileFreezeState } from "../freeze";
+import { GIMME_DAYS_PER_WEEK, reconcileFreezeState } from "../freeze";
 import { FREEZE_BANK_CAP, STARTING_FREEZE_BANK } from "../types";
 
 function fullWeek(monday: string): string[] {
@@ -22,120 +22,110 @@ describe("reconcileFreezeState — starting bank", () => {
     });
   });
 
-  it("clamps the starting bank to a lower cap, for a brand-new user and one with history alike", () => {
+  it("clamps the starting bank to a lower cap", () => {
     expect(reconcileFreezeState(new Set(), "2026-08-28", 1).freezeBank).toBe(1);
-    // Week entirely missed except today — starting bank still clamps to the cap before any spend.
-    const result = reconcileFreezeState(new Set(["2026-08-24"]), "2026-08-24", 1);
-    expect(result.freezeBank).toBe(1);
+  });
+
+  it("never spends a starting freeze on a day before the app was ever used, even when the first check-in isn't a Monday", () => {
+    // 2026-08-26 is a Wednesday. Monday/Tuesday of that week were never "missed" by the user —
+    // the app simply didn't exist for them yet — so they must not burn the starting bank.
+    const result = reconcileFreezeState(new Set(["2026-08-26"]), "2026-08-26");
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK);
+    expect(result.freezeUsedDates).toEqual([]);
   });
 });
 
-describe("reconcileFreezeState — perfect week now requires 5/7, not 7/7", () => {
-  // Week 0 immediately drains the starting bank on its own first missed day, so by week 1 the
-  // bank is a clean 0 and the week-1 assertions are testing earning in isolation from spending.
-  const drainedStartWeek = ["2026-08-17"]; // Monday only checked in; rest of the week missed
-
-  it("awards +1 at exactly 5/7 real check-ins with zero freezes spent that week", () => {
-    const week1 = partialWeek("2026-08-24", 5); // Mon-Fri done, Sat/Sun missed
-    const checkIns = new Set([...drainedStartWeek, ...week1]);
-    const result = reconcileFreezeState(checkIns, "2026-08-30", 1); // that Sunday
-    expect(result.freezeBank).toBe(1);
+describe("reconcileFreezeState — gimme days (first 2 misses a week are free)", () => {
+  it("costs nothing out of the bank for up to GIMME_DAYS_PER_WEEK misses", () => {
+    expect(GIMME_DAYS_PER_WEEK).toBe(2);
+    const week1 = partialWeek("2026-08-24", 5); // Mon-Fri done, Sat/Sun missed (2 misses)
+    const result = reconcileFreezeState(new Set(week1), "2026-08-31");
+    expect(result.freezeUsedDates).toEqual(["2026-08-29", "2026-08-30"]);
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK); // untouched — both misses were gimmes
   });
 
-  it("does not award a freeze at only 4/7 real check-ins, even with zero freezes spent", () => {
-    const week1 = partialWeek("2026-08-24", 4); // Mon-Thu done, Fri/Sat/Sun missed
-    const checkIns = new Set([...drainedStartWeek, ...week1]);
-    const result = reconcileFreezeState(checkIns, "2026-08-30", 1);
+  it("only draws from the regular bank on a miss beyond the gimme allowance", () => {
+    const week1 = partialWeek("2026-08-24", 4); // Mon-Thu done; Fri, Sat, Sun missed (3 misses)
+    const result = reconcileFreezeState(new Set(week1), "2026-08-31");
+    // Fri + Sat are gimmes; Sun is the 3rd miss and draws from the bank.
+    expect(result.freezeUsedDates).toEqual(["2026-08-28", "2026-08-29", "2026-08-30"]);
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK - 1);
+  });
+
+  it("breaks the streak-protecting chain once both gimmes and the bank are exhausted", () => {
+    const week1 = partialWeek("2026-08-24", 2); // Mon, Tue done; Wed-Sun missed (5 misses)
+    const result = reconcileFreezeState(new Set(week1), "2026-08-31", 1); // only 1 regular freeze
+    // Wed, Thu = gimmes; Fri = the one regular freeze; Sat, Sun = genuinely uncovered.
+    expect(result.freezeUsedDates).toEqual(["2026-08-26", "2026-08-27", "2026-08-28"]);
     expect(result.freezeBank).toBe(0);
   });
 
-  it("doesn't award early just because the 5th check-in happens to land before Sunday — evaluation waits for the week to fully resolve, so an already-banked freeze can't be immediately eaten by that same week's own remaining rest days", () => {
-    const week1 = partialWeek("2026-08-24", 5); // 5th check-in lands Friday
-    const checkIns = new Set([...drainedStartWeek, ...week1]);
-    const onFriday = reconcileFreezeState(checkIns, "2026-08-28", 1);
-    expect(onFriday.freezeBank).toBe(0); // not awarded yet — Sat/Sun haven't resolved
-    const onSunday = reconcileFreezeState(checkIns, "2026-08-30", 1);
-    expect(onSunday.freezeBank).toBe(1); // awarded once the week is fully in
+  it("never applies a gimme or a freeze to today", () => {
+    const result = reconcileFreezeState(new Set(["2026-08-24"]), "2026-08-25"); // yesterday done, today unmarked
+    expect(result.freezeUsedDates).not.toContain("2026-08-25");
+  });
+});
+
+describe("reconcileFreezeState — perfect week: 5/7 real check-ins earns a freeze at week's end", () => {
+  it("awards +1 for a week with exactly 5 real check-ins (2 gimme days used), since gimmes never cost anything", () => {
+    const week1 = partialWeek("2026-08-24", 5); // Mon-Fri done, Sat/Sun as gimmes
+    // Drain the bank first so the award is actually visible rather than clamped at the cap.
+    const drained = reconcileFreezeState(new Set(week1), "2026-08-31", 0);
+    expect(drained.freezeBank).toBe(0); // cap 0: proves nothing carries over from starting bank
+    const result = reconcileFreezeState(new Set(week1), "2026-08-31", 5); // cap high enough to see it
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK + 1);
+  });
+
+  it("does not award a freeze at only 4/7 real check-ins", () => {
+    const week1 = partialWeek("2026-08-24", 4);
+    const result = reconcileFreezeState(new Set(week1), "2026-08-31", 5);
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK - 1); // the 3rd miss's cost, no award
   });
 
   it("does not award a freeze for an incomplete week still in progress", () => {
     const checkIns = new Set(["2026-08-24", "2026-08-25", "2026-08-26"]); // Mon-Wed only
-    const result = reconcileFreezeState(checkIns, "2026-08-27", 1); // Thursday, week not over
-    expect(result.freezeBank).toBe(1); // untouched starting bank, not an award
+    const result = reconcileFreezeState(checkIns, "2026-08-27"); // Thursday, week not over
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK);
   });
 
-  it("still requires zero freezes spent that week — hitting 5/7 doesn't help if the starting bank covered its own misses", () => {
-    // No drain week here: the week's own 2 misses get auto-frozen from the fresh starting bank
-    // (since bank > 0 going in), which disqualifies the week from also earning a new one. Today
-    // is the following Monday so both rest days have actually passed (neither is "today").
+  it("awards the freeze immediately once today is the Sunday that completes 5/7, without waiting for Monday", () => {
     const week1 = partialWeek("2026-08-24", 5);
-    const result = reconcileFreezeState(new Set(week1), "2026-08-31", 10);
-    expect(result.freezeUsedDates).toHaveLength(2);
-    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK - 2);
+    const result = reconcileFreezeState(new Set(week1), "2026-08-30", 5); // today is that Sunday
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK + 1);
   });
 
-  it("is idempotent / never double-counts a perfect week across repeated reconciliation calls mid-week and after", () => {
+  it("stacks a freeze for every consecutive perfect (5/7) week, since gimme days never disqualify one", () => {
+    const weeks = ["2026-08-24", "2026-08-31", "2026-09-07"];
+    const checkIns = new Set(weeks.flatMap((m) => partialWeek(m, 5)));
+    const result = reconcileFreezeState(checkIns, "2026-09-13", 10); // cap high enough to see all 3
+    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK + 3);
+  });
+
+  it("is idempotent / never double-counts a perfect week across repeated reconciliation calls", () => {
     const week1 = partialWeek("2026-08-24", 5);
-    const checkIns = new Set([...drainedStartWeek, ...week1]);
-
-    const mid = reconcileFreezeState(checkIns, "2026-08-27", 5); // Thursday of week 1, not over yet
-    expect(mid.freezeBank).toBe(0);
-
+    const checkIns = new Set(week1);
+    const mid = reconcileFreezeState(checkIns, "2026-08-27", 5); // Thursday, not over yet
     const afterWeek1 = reconcileFreezeState(checkIns, "2026-08-30", 5);
-    const afterWeek1Again = reconcileFreezeState(checkIns, "2026-08-30", 5); // same inputs, repeat call
-    expect(afterWeek1.freezeBank).toBe(1);
-    expect(afterWeek1Again).toEqual(afterWeek1); // pure function — never accumulates on re-evaluation
-  });
-
-  it("a second perfect week only earns independently once the bank has been spent back down to 0 — consecutive 5/7 weeks don't freely stack while a freeze remains, since each week's own rest days get auto-frozen first", () => {
-    const week1 = partialWeek("2026-08-24", 5); // earns, bank 0 -> 1
-    // A single check-in "drain" week: its first miss immediately spends the freeze week1 earned.
-    const drainWeek2 = ["2026-08-31"];
-    const week3 = partialWeek("2026-09-07", 5); // enters at bank 0, earns again, bank 0 -> 1
-    const checkIns = new Set([...drainedStartWeek, ...week1, ...drainWeek2, ...week3]);
-    const result = reconcileFreezeState(checkIns, "2026-09-13", 5);
-    expect(result.freezeBank).toBe(1);
+    const afterWeek1Again = reconcileFreezeState(checkIns, "2026-08-30", 5);
+    expect(mid.freezeBank).toBe(STARTING_FREEZE_BANK);
+    expect(afterWeek1.freezeBank).toBe(STARTING_FREEZE_BANK + 1);
+    expect(afterWeek1Again).toEqual(afterWeek1);
   });
 });
 
 describe("reconcileFreezeState — cap", () => {
   it("never exceeds the default cap even after several perfect (5/7) weeks in a row", () => {
-    const weeks = ["2026-08-17", "2026-08-24", "2026-08-31", "2026-09-07", "2026-09-14"];
+    const weeks = ["2026-08-24", "2026-08-31", "2026-09-07", "2026-09-14"];
     const checkIns = new Set(weeks.flatMap((m) => partialWeek(m, 5)));
     const result = reconcileFreezeState(checkIns, "2026-09-21");
     expect(result.freezeBank).toBeLessThanOrEqual(FREEZE_BANK_CAP);
+    expect(result.freezeBank).toBe(FREEZE_BANK_CAP); // reaches it easily since gimmes never cost
   });
 
   it("never exceeds an explicit custom cap", () => {
-    const weeks = ["2026-08-17", "2026-08-24", "2026-08-31"];
+    const weeks = ["2026-08-24", "2026-08-31"];
     const checkIns = new Set(weeks.flatMap((m) => partialWeek(m, 7)));
     const result = reconcileFreezeState(checkIns, "2026-09-07", 1);
     expect(result.freezeBank).toBeLessThanOrEqual(1);
-  });
-});
-
-describe("reconcileFreezeState — spending (isolated from earning via an unreachable threshold)", () => {
-  const NEVER_PERFECT = 8; // impossible within a 7-day week — no week can ever earn
-
-  it("auto-consumes a freeze for a single missed past day", () => {
-    const checkIns = new Set(fullWeek("2026-08-24").filter((d) => d !== "2026-08-29")); // Saturday missing
-    const result = reconcileFreezeState(checkIns, "2026-08-30", 2, NEVER_PERFECT); // that Sunday
-    expect(result.freezeUsedDates).toEqual(["2026-08-29"]);
-    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK - 1);
-  });
-
-  it("applies freezes to the earliest missed days first and leaves the rest uncovered once the bank runs out", () => {
-    const missing = new Set(["2026-08-24", "2026-08-25", "2026-08-26"]); // Mon, Tue, Wed missed
-    const checkIns = new Set(fullWeek("2026-08-17").concat(fullWeek("2026-08-24").filter((d) => !missing.has(d))));
-    const result = reconcileFreezeState(checkIns, "2026-08-31", 2, NEVER_PERFECT);
-    expect(result.freezeUsedDates).toEqual(["2026-08-24", "2026-08-25"]);
-    expect(result.freezeBank).toBe(0);
-  });
-
-  it("never applies a freeze to today, even when today is unmarked and the bank has balance", () => {
-    const checkIns = new Set(fullWeek("2026-08-17"));
-    const result = reconcileFreezeState(checkIns, "2026-08-24", 2, NEVER_PERFECT); // today unmarked
-    expect(result.freezeUsedDates).not.toContain("2026-08-24");
-    expect(result.freezeBank).toBe(STARTING_FREEZE_BANK);
   });
 });
