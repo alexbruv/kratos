@@ -68,6 +68,8 @@ function App() {
           reminderEnabled={app.reminderEnabled}
           reminderTime={app.reminderTime}
           notificationPermission={app.notificationPermission}
+          pushSetupStatus={app.pushSetupStatus}
+          pushSetupError={app.pushSetupError}
           onRequestNotificationPermission={app.requestNotificationPermission}
           onSetReminderEnabled={app.setReminderEnabled}
           onSetReminderTime={app.setReminderTime}

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Card } from "../components/Card";
-import type { SyncStatus } from "../lib/useAppState";
+import type { PushSetupStatus, SyncStatus } from "../lib/useAppState";
 
 type NotificationPermissionState = NotificationPermission | "unsupported";
 
@@ -30,6 +30,8 @@ export function Settings({
   reminderEnabled,
   reminderTime,
   notificationPermission,
+  pushSetupStatus,
+  pushSetupError,
   onRequestNotificationPermission,
   onSetReminderEnabled,
   onSetReminderTime,
@@ -44,18 +46,22 @@ export function Settings({
   reminderEnabled: boolean;
   reminderTime: string;
   notificationPermission: NotificationPermissionState;
+  pushSetupStatus: PushSetupStatus;
+  pushSetupError: string | null;
   onRequestNotificationPermission: () => Promise<NotificationPermissionState>;
-  onSetReminderEnabled: (enabled: boolean) => void;
+  onSetReminderEnabled: (enabled: boolean) => Promise<boolean>;
   onSetReminderTime: (time: string) => void;
-  onSendTestNotification: () => void;
+  onSendTestNotification: () => Promise<boolean>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
 
   async function handleReminderToggle(enable: boolean) {
+    setTestResult(null);
     if (!enable) {
-      onSetReminderEnabled(false);
+      await onSetReminderEnabled(false);
       return;
     }
     let permission = notificationPermission;
@@ -63,8 +69,14 @@ export function Settings({
       permission = await onRequestNotificationPermission();
     }
     if (permission === "granted") {
-      onSetReminderEnabled(true);
+      await onSetReminderEnabled(true);
     }
+  }
+
+  async function handleSendTest() {
+    setTestResult("Sending…");
+    const ok = await onSendTestNotification();
+    setTestResult(ok ? "Sent — check your notifications." : "Couldn't send a test notification.");
   }
 
   function handleExport() {
@@ -123,12 +135,13 @@ export function Settings({
           Reminders
         </p>
         <p className="mt-1 font-body text-sm text-text-muted">
-          Get an evening nudge if today's workout isn't logged yet. Only fires while Kratos is
-          open somewhere in your browser — not a true push notification.
+          Get an evening push notification if today's workout isn't logged yet — arrives even if
+          Kratos is fully closed. On iPhone, add Kratos to your Home Screen first (Share → Add to
+          Home Screen) — push only works from the installed app, not a Safari tab.
         </p>
         {notificationPermission === "unsupported" && (
           <p className="mt-2 font-body text-xs font-semibold text-text-muted">
-            This browser doesn't support notifications.
+            This browser doesn't support push notifications.
           </p>
         )}
         {notificationPermission === "denied" && (
@@ -137,11 +150,15 @@ export function Settings({
             settings to turn reminders on.
           </p>
         )}
+        {pushSetupStatus === "error" && pushSetupError && (
+          <p className="mt-2 font-body text-xs font-semibold text-red">{pushSetupError}</p>
+        )}
         <div className="mt-3 flex gap-3">
           <button
             type="button"
+            disabled={pushSetupStatus === "working"}
             onClick={() => handleReminderToggle(false)}
-            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs ${
+            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs disabled:opacity-40 ${
               !reminderEnabled ? "bg-red text-white" : "bg-surface text-text"
             }`}
           >
@@ -149,13 +166,17 @@ export function Settings({
           </button>
           <button
             type="button"
-            disabled={notificationPermission === "unsupported" || notificationPermission === "denied"}
+            disabled={
+              pushSetupStatus === "working" ||
+              notificationPermission === "unsupported" ||
+              notificationPermission === "denied"
+            }
             onClick={() => handleReminderToggle(true)}
             className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs disabled:opacity-40 ${
               reminderEnabled ? "bg-red text-white" : "bg-surface text-text"
             }`}
           >
-            ON
+            {pushSetupStatus === "working" ? "…" : "ON"}
           </button>
         </div>
         {reminderEnabled && notificationPermission === "granted" && (
@@ -168,14 +189,17 @@ export function Settings({
             />
           </div>
         )}
-        {notificationPermission === "granted" && (
+        {reminderEnabled && notificationPermission === "granted" && (
           <button
             type="button"
-            onClick={onSendTestNotification}
+            onClick={handleSendTest}
             className="mt-3 w-full rounded-full border-[3px] border-border bg-surface py-2.5 font-display text-xs text-text"
           >
             SEND TEST NOTIFICATION
           </button>
+        )}
+        {testResult && (
+          <p className="mt-2 font-body text-xs font-semibold text-text-muted">{testResult}</p>
         )}
       </Card>
 

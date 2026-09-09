@@ -1,63 +1,44 @@
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const LAST_NOTIFIED_KEY = "kratos:last-reminder-date";
 
 export const DEFAULT_REMINDER_TIME = "20:00";
-
-/** Device-local dedup guard, kept out of synced AppState — it's meaningless across devices
- * anyway, since notification permission itself is per-browser. */
-export function getLastNotifiedDate(): string | undefined {
-  try {
-    return localStorage.getItem(LAST_NOTIFIED_KEY) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function setLastNotifiedDate(date: string): void {
-  try {
-    localStorage.setItem(LAST_NOTIFIED_KEY, date);
-  } catch {
-    // ignore — worst case, the reminder can fire again today
-  }
-}
 
 export function isValidReminderTime(value: string): boolean {
   return TIME_PATTERN.test(value);
 }
 
-/** "HH:mm" formatted from a Date's local time, for comparing against the stored reminder time. */
-export function currentTimeStr(now: Date = new Date()): string {
-  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+/** A subscription's local "HH:mm" and "YYYY-MM-DD" for a given instant, per its own IANA time
+ * zone — the scheduled sender runs in the function's host time zone (UTC on Netlify), so every
+ * comparison against a person's chosen reminder time has to go through this first. */
+export function localTimeAndDate(now: Date, timeZone: string): { time: string; date: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    time: `${get("hour")}:${get("minute")}`,
+  };
 }
 
 /**
- * Whether it's time to nudge the user: reminders are on, permission was actually granted, the
- * local clock has reached the configured time, today isn't checked in yet, and we haven't
- * already fired one today (a plain string compare works for "HH:mm" — same-width, zero-padded).
+ * Whether a subscription is due a push right now: its local clock has reached the configured
+ * time, today isn't checked in yet, and it hasn't already been sent one today (a plain string
+ * compare works for both "HH:mm" and "YYYY-MM-DD" — fixed-width, zero-padded, lexical order
+ * matches chronological order).
  */
-export function shouldFireReminder(params: {
-  reminderEnabled: boolean;
-  notificationPermission: NotificationPermission | "unsupported";
-  reminderTime: string;
+export function shouldSendPushReminder(params: {
   nowTime: string;
-  isTodayDone: boolean;
+  reminderTime: string;
   today: string;
-  lastNotifiedDate: string | undefined;
+  isTodayDone: boolean;
+  lastSentDate: string | undefined;
 }): boolean {
-  const {
-    reminderEnabled,
-    notificationPermission,
-    reminderTime,
-    nowTime,
-    isTodayDone,
-    today,
-    lastNotifiedDate,
-  } = params;
-  return (
-    reminderEnabled &&
-    notificationPermission === "granted" &&
-    !isTodayDone &&
-    nowTime >= reminderTime &&
-    lastNotifiedDate !== today
-  );
+  const { nowTime, reminderTime, today, isTodayDone, lastSentDate } = params;
+  return !isTodayDone && nowTime >= reminderTime && lastSentDate !== today;
 }

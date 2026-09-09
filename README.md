@@ -17,6 +17,36 @@ State is local component state + `localStorage` via a custom hook (`src/lib/useA
 - Since it's a single fixed id rather than a per-user secret, treat the deployed URL itself as the access boundary — anyone who can reach `/api/sync` on your deployment can read or overwrite your data. Fine for a private/personal deployment; don't make this build public without adding real auth.
 - Sync is a convenience layer on top of localStorage, not a replacement for backups — Export/Import in Settings remains the belt-and-suspenders option (e.g. before clearing all site data on every device at once).
 
+## Push notifications
+
+Settings has an opt-in evening reminder: if today's workout isn't logged by a time you choose, you get a push notification — one that arrives even if Kratos is fully closed, not just backgrounded. That requires a real always-on sender, since there's no way for a closed tab to check the clock itself:
+
+- `src/sw.ts` is a custom service worker (Vite's `injectManifest` PWA strategy, replacing the previous auto-generated one) with a `push` event listener that shows the notification, and a `notificationclick` listener that focuses or opens the app.
+- Enabling reminders in Settings subscribes the device via the browser's Push API and registers the subscription with `netlify/functions/push-subscribe.mts` (Netlify Blobs, store `kratos-push-subscriptions`) — along with the device's IANA time zone and chosen reminder time. Turning reminders off unsubscribes both locally and server-side (`push-unsubscribe.mts`).
+- `netlify/functions/send-reminders.mts` is a **scheduled function** (runs on Netlify's cron, currently every 10 minutes — adjust `config.schedule` if your plan needs a coarser interval) that checks every registered subscription against its own local time and the shared check-in history, and sends a push via [`web-push`](https://www.npmjs.com/package/web-push) to anyone who's due one.
+- "Send test notification" in Settings (`push-test.mts`) sends one immediately to the current device — good for confirming the whole pipeline (VAPID keys, subscription, service worker) actually works end to end.
+
+### Required setup (once, on your Netlify site)
+
+Push needs a VAPID key pair — the public key identifies your server to the browser's push service, the private key signs the messages you send. Generate one:
+
+```sh
+npx web-push generate-vapid-keys
+```
+
+Then, in your Netlify site's environment variables:
+
+- `VAPID_PRIVATE_KEY` — the private key. **Keep this secret**, server-side only.
+- `VAPID_SUBJECT` — optional, defaults to a placeholder `mailto:` address; set it to a real contact (`mailto:you@example.com` or a URL) if you want push services to be able to reach you about delivery problems.
+
+The public key doesn't need to be secret — it's just baked in as `VAPID_PUBLIC_KEY` in `src/lib/push.ts`. If you ever rotate keys, update it there too (and set the new `VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` to match) — an old public key baked into a stale service worker won't match a rotated private key server-side.
+
+### Known limitations
+
+- **iOS Safari**: push only works from an installed PWA (Share → Add to Home Screen), not from a Safari tab — that's an iOS platform restriction, not something this app can work around. Settings surfaces this.
+- Delivery timing is only as precise as the scheduled function's interval (currently 10 minutes) — this isn't a wall-clock-exact alarm.
+- If a device's push subscription expires or is revoked (browser data cleared, etc.), `send-reminders` and `push-test` both detect the push service's "gone" response and drop it from storage automatically — no manual cleanup needed, the device just needs to re-enable reminders in Settings.
+
 ## Develop
 
 ```sh
@@ -24,7 +54,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` alone serves the SPA but not `/api/sync` (there's no Netlify Function runtime behind plain Vite). To exercise sync locally, run the Netlify Function server alongside it — `vite.config.ts` already proxies `/api/*` to it:
+`npm run dev` alone serves the SPA but not `/api/*` (there's no Netlify Function runtime behind plain Vite). To exercise sync or push locally, run the Netlify Function server alongside it — `vite.config.ts` already proxies `/api/*` to it:
 
 ```sh
 npx netlify functions:serve --port 9999   # in one terminal
@@ -33,13 +63,21 @@ npm run dev                               # in another
 
 (`netlify dev` also works if its Edge Functions bootstrap can reach the network; `functions:serve` avoids that dependency and is what this was verified against.)
 
+Push notifications specifically need a real service worker, which `vite dev` doesn't register (`devOptions.enabled` is off) — use a production build instead:
+
+```sh
+npm run build
+npx netlify functions:serve --port 9999   # in one terminal (pass VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY as env vars)
+npm run preview                           # in another — proxies /api/* the same way `dev` does
+```
+
 ## Test
 
 ```sh
 npm test
 ```
 
-Pure date/streak/freeze/sync-merge logic lives in `src/lib/` with unit tests in `src/lib/__tests__/`. The sync Function itself is tested in `netlify/functions/__tests__/sync.test.ts` with `@netlify/blobs` mocked.
+Pure date/streak/freeze/sync-merge/reminder logic lives in `src/lib/` with unit tests in `src/lib/__tests__/`. The Netlify Functions themselves (`sync`, `push-subscribe`, `push-unsubscribe`, `push-test`, `send-reminders`) are tested in `netlify/functions/__tests__/` with `@netlify/blobs` and `web-push` mocked.
 
 ## Build
 

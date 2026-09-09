@@ -13,12 +13,28 @@ export default defineConfig({
       '/api': 'http://localhost:9999',
     },
   },
+  preview: {
+    // Same as `server.proxy` above, but for `vite preview` — needed to exercise push
+    // notifications locally, since the real service worker (and therefore a real push
+    // subscription) only registers against a production build, not `vite dev`.
+    proxy: {
+      '/api': 'http://localhost:9999',
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
+      // Custom service worker (src/sw.ts) instead of a generated one — push notifications need a
+      // `push` event listener, which the generateSW strategy has no hook for.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
+      },
       manifest: {
         id: '/',
         name: 'Kratos',
@@ -47,10 +63,6 @@ export default defineConfig({
             purpose: 'maskable',
           },
         ],
-      },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
-        cleanupOutdatedCaches: true,
       },
     }),
   ],

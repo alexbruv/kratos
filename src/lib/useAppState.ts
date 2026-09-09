@@ -5,22 +5,72 @@ import { findNewlyUnlocked, generateId } from "./milestones";
 import { createInitialState, loadState, saveState } from "./storage";
 import { currentStreak, getDayState, longestStreak, totalDaysLogged } from "./streak";
 import type { DayState } from "./streak";
-import {
-  currentTimeStr,
-  DEFAULT_REMINDER_TIME,
-  getLastNotifiedDate,
-  isValidReminderTime,
-  setLastNotifiedDate,
-  shouldFireReminder,
-} from "./reminders";
+import { DEFAULT_REMINDER_TIME, isValidReminderTime } from "./reminders";
+import { isPushSupported, urlBase64ToUint8Array, VAPID_PUBLIC_KEY } from "./push";
 import { fetchRemoteState, mergeStates, pushRemoteState, statesEqual } from "./sync";
 import type { AppState, Milestone, MilestoneMetric } from "./types";
 import { FREEZE_BANK_CAP } from "./types";
 
 export type SyncStatus = "idle" | "syncing" | "synced" | "offline" | "error";
 
+export type PushSetupStatus = "idle" | "working" | "error";
+
 function currentNotificationPermission(): NotificationPermission | "unsupported" {
   return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
+}
+
+async function postJson(path: string, body: unknown): Promise<boolean> {
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Registers (or updates) this device's push subscription with the server — the piece that
+ * makes reminders arrive even when the app is fully closed, unlike the old tab-must-be-open
+ * local-notification approach. */
+async function subscribeThisDevice(reminderTime: string): Promise<boolean> {
+  if (!isPushSupported()) return false;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
+      });
+    }
+    const json = subscription.toJSON();
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return await postJson("/api/push-subscribe", { subscription: json, timeZone, reminderTime });
+  } catch {
+    // subscribe() rejects for several reasons outside our control (offline, the user dismissing
+    // the OS-level permission prompt, an expired push service registration) — all of them mean
+    // the same thing to the caller: this device isn't set up for push right now.
+    return false;
+  }
+}
+
+async function unsubscribeThisDevice(): Promise<void> {
+  if (!isPushSupported()) return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return;
+    const endpoint = subscription.endpoint;
+    await subscription.unsubscribe();
+    await postJson("/api/push-unsubscribe", { endpoint });
+  } catch {
+    // Turning reminders off should never get the user stuck — worst case, a stale subscription
+    // stays registered server-side (harmless: reminderEnabled is already false locally) and the
+    // next successful toggle re-syncs it.
+  }
 }
 
 export function useAppState() {
@@ -211,48 +261,24 @@ export function useAppState() {
     setCelebrationQueue((q) => [...q, ...unlocked.map((m) => ({ ...m, unlockedAt: now }))]);
   }, [currentStreakDays, totalExtraWorkouts, state.milestones]);
 
-  // Nudge once per day if reminders are on, permission is granted, the configured time has
-  // passed, and today still isn't checked in. Ticks every minute rather than piggybacking on
-  // the "today" interval above, since this needs to notice a time-of-day threshold, not a date
-  // change. lastNotifiedDate lives in localStorage directly (not synced AppState) since
-  // notification permission itself is inherently per-browser.
-  const lastNotifiedDateRef = useRef<string | undefined>(getLastNotifiedDate());
+  // Reconcile the locally-persisted "reminders on" flag against the browser's real push
+  // subscription state on mount — permission can be revoked (or site data cleared) outside the
+  // app's control, so a stale "enabled" flag shouldn't be trusted blindly. Re-subscribing here
+  // also re-registers with the server after e.g. a service worker update.
+  const [pushSetupStatus, setPushSetupStatus] = useState<PushSetupStatus>("idle");
+  const [pushSetupError, setPushSetupError] = useState<string | null>(null);
   useEffect(() => {
-    function checkAndMaybeNotify() {
-      const permission = currentNotificationPermission();
-      setNotificationPermission(permission);
-      const fire = shouldFireReminder({
-        reminderEnabled: state.reminderEnabled ?? false,
-        notificationPermission: permission,
-        reminderTime: state.reminderTime ?? DEFAULT_REMINDER_TIME,
-        nowTime: currentTimeStr(),
-        isTodayDone: checkInDates.has(today),
-        today,
-        lastNotifiedDate: lastNotifiedDateRef.current,
-      });
-      if (!fire) return;
-
-      const notification = new Notification("Kratos", {
-        body:
-          currentStreakDays > 0
-            ? `Don't break your ${currentStreakDays}-day streak — log today's workout.`
-            : "Log today's workout to start a new streak.",
-        icon: "/icons/icon-192.png",
-        tag: "kratos-daily-reminder",
-      });
-      notification.onclick = () => {
-        window.focus();
-        notification.close();
-      };
-
-      lastNotifiedDateRef.current = today;
-      setLastNotifiedDate(today);
-    }
-
-    checkAndMaybeNotify();
-    const interval = setInterval(checkAndMaybeNotify, 60_000);
-    return () => clearInterval(interval);
-  }, [state.reminderEnabled, state.reminderTime, checkInDates, today, currentStreakDays]);
+    if (!isPushSupported()) return;
+    if (currentNotificationPermission() !== "granted") return;
+    if (!(state.reminderEnabled ?? false)) return;
+    subscribeThisDevice(state.reminderTime ?? DEFAULT_REMINDER_TIME).catch(() => {
+      // Best-effort — a failed re-subscribe on mount isn't worth surfacing an error for; the
+      // user will notice via the Settings toggle if it's actually broken.
+    });
+    // Only ever re-run this reconciliation on mount, not on every reminderTime edit (that's
+    // handled by setReminderTime below).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const requestNotificationPermission = useCallback(async (): Promise<
     NotificationPermission | "unsupported"
@@ -263,25 +289,56 @@ export function useAppState() {
     return result;
   }, []);
 
-  const setReminderEnabled = useCallback((enabled: boolean) => {
-    setState((prev) => ({ ...prev, reminderEnabled: enabled }));
-  }, []);
+  const setReminderEnabled = useCallback(
+    async (enabled: boolean): Promise<boolean> => {
+      setPushSetupStatus("working");
+      setPushSetupError(null);
+      if (!enabled) {
+        await unsubscribeThisDevice();
+        setState((prev) => ({ ...prev, reminderEnabled: false }));
+        setPushSetupStatus("idle");
+        return true;
+      }
 
-  const setReminderTime = useCallback((time: string) => {
-    if (!isValidReminderTime(time)) return;
-    setState((prev) => ({ ...prev, reminderTime: time }));
-  }, []);
+      if (!isPushSupported()) {
+        setPushSetupStatus("error");
+        setPushSetupError("This browser doesn't support push notifications.");
+        return false;
+      }
 
-  const sendTestNotification = useCallback(() => {
-    if (currentNotificationPermission() !== "granted") return;
-    const notification = new Notification("Kratos", {
-      body: "This is what your daily reminder will look like.",
-      icon: "/icons/icon-192.png",
-    });
-    notification.onclick = () => {
-      window.focus();
-      notification.close();
-    };
+      const ok = await subscribeThisDevice(state.reminderTime ?? DEFAULT_REMINDER_TIME);
+      if (ok) {
+        setState((prev) => ({ ...prev, reminderEnabled: true }));
+        setPushSetupStatus("idle");
+        return true;
+      }
+      setPushSetupStatus("error");
+      setPushSetupError("Couldn't set up push notifications — check your connection and try again.");
+      return false;
+    },
+    [state.reminderTime],
+  );
+
+  const setReminderTime = useCallback(
+    (time: string) => {
+      if (!isValidReminderTime(time)) return;
+      setState((prev) => ({ ...prev, reminderTime: time }));
+      if (state.reminderEnabled) {
+        subscribeThisDevice(time).catch(() => {
+          // Best-effort re-registration — the local reminderTime still updates either way, and
+          // the next successful subscribe (e.g. after connectivity returns) will pick it up.
+        });
+      }
+    },
+    [state.reminderEnabled],
+  );
+
+  const sendTestNotification = useCallback(async (): Promise<boolean> => {
+    if (!isPushSupported()) return false;
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return false;
+    return postJson("/api/push-test", { endpoint: subscription.endpoint });
   }, []);
 
   const markTodayDone = useCallback(() => {
@@ -435,6 +492,8 @@ export function useAppState() {
     reminderEnabled: state.reminderEnabled ?? false,
     reminderTime: state.reminderTime ?? DEFAULT_REMINDER_TIME,
     notificationPermission,
+    pushSetupStatus,
+    pushSetupError,
     requestNotificationPermission,
     setReminderEnabled,
     setReminderTime,
