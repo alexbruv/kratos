@@ -46,7 +46,6 @@ describe("push-test function", () => {
     stores.clear();
     sendNotification.mockReset();
     setVapidDetails.mockReset();
-    process.env.VAPID_PUBLIC_KEY = "test-public-key";
     process.env.VAPID_PRIVATE_KEY = "test-private-key";
   });
 
@@ -63,8 +62,7 @@ describe("push-test function", () => {
     );
   });
 
-  it("returns 500 when VAPID keys aren't configured", async () => {
-    delete process.env.VAPID_PUBLIC_KEY;
+  it("returns 500 when VAPID_PRIVATE_KEY isn't configured", async () => {
     delete process.env.VAPID_PRIVATE_KEY;
 
     const res = await handler(req({ endpoint: SUB.endpoint }));

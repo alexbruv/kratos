@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { VAPID_PUBLIC_KEY } from "../../src/lib/push";
 import { getSubscriptions, removeSubscription } from "./lib/pushStore";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -8,11 +9,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** Only VAPID_PRIVATE_KEY needs to be a server secret — the public half is the same non-secret
+ * constant the client subscribes with, so it's imported rather than duplicated as an env var. */
 function configureWebPush(): boolean {
-  const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
-  if (!publicKey || !privateKey) return false;
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:kratos-app@example.com", publicKey, privateKey);
+  if (!privateKey) return false;
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:kratos-app@example.com", VAPID_PUBLIC_KEY, privateKey);
   return true;
 }
 

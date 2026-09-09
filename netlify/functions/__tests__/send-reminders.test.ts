@@ -47,7 +47,6 @@ describe("send-reminders scheduled function", () => {
     stores.clear();
     sendNotification.mockReset();
     setVapidDetails.mockReset();
-    process.env.VAPID_PUBLIC_KEY = "test-public-key";
     process.env.VAPID_PRIVATE_KEY = "test-private-key";
     vi.useRealTimers();
   });
@@ -125,8 +124,7 @@ describe("send-reminders scheduled function", () => {
     expect(subs[0].lastSentDate).toBeUndefined();
   });
 
-  it("returns early when VAPID keys aren't configured, without touching subscriptions", async () => {
-    delete process.env.VAPID_PUBLIC_KEY;
+  it("returns early when VAPID_PRIVATE_KEY isn't configured, without touching subscriptions", async () => {
     delete process.env.VAPID_PRIVATE_KEY;
     vi.setSystemTime(new Date("2026-09-09T20:05:00Z"));
     setState([]);

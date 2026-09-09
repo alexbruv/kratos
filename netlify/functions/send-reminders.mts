@@ -1,6 +1,7 @@
 import { getStore } from "@netlify/blobs";
 import webpush from "web-push";
 import { localTimeAndDate, shouldSendPushReminder } from "../../src/lib/reminders";
+import { VAPID_PUBLIC_KEY } from "../../src/lib/push";
 import { getSubscriptions, saveSubscriptions } from "./lib/pushStore";
 import type { StoredPushSubscription } from "./lib/pushStore";
 
@@ -10,11 +11,12 @@ const STATE_STORE = "kratos-state";
 // fetch() calls.
 const STATE_KEY = "2c77f99b-87ff-4eaa-90e6-6afc5b5d4847";
 
+/** Only VAPID_PRIVATE_KEY needs to be a server secret — the public half is the same non-secret
+ * constant the client subscribes with, so it's imported rather than duplicated as an env var. */
 function configureWebPush(): boolean {
-  const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
-  if (!publicKey || !privateKey) return false;
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:kratos-app@example.com", publicKey, privateKey);
+  if (!privateKey) return false;
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:kratos-app@example.com", VAPID_PUBLIC_KEY, privateKey);
   return true;
 }
 
@@ -24,7 +26,7 @@ function configureWebPush(): boolean {
  * that device's local clock has passed its chosen reminder time with today still unlogged. */
 export default async () => {
   if (!configureWebPush()) {
-    console.error("send-reminders: VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY not configured, skipping.");
+    console.error("send-reminders: VAPID_PRIVATE_KEY not configured, skipping.");
     return new Response("VAPID not configured", { status: 200 });
   }
 
