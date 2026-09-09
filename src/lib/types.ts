@@ -38,6 +38,10 @@ export interface AppState {
   // render as distinct History states.
   lastEvaluatedWeek?: string; // ISO week id, prevents double-awarding a perfect week
   theme?: "light" | "dark";
+  // Reminder prefs are per-device (notification permission is granted per-browser) — kept local,
+  // never overwritten by a sync merge, same treatment as theme.
+  reminderEnabled?: boolean;
+  reminderTime?: string; // "HH:mm", local time
 }
 
 export const FREEZE_BANK_CAP = 2;

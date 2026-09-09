@@ -1,6 +1,7 @@
 import type { AppState } from "./types";
 import { STATE_STORAGE_KEY } from "./types";
 import { seedBuiltinMilestones } from "./milestones";
+import { DEFAULT_REMINDER_TIME } from "./reminders";
 
 export function createInitialState(): AppState {
   return {
@@ -13,6 +14,8 @@ export function createInitialState(): AppState {
     gimmeUsedDates: [],
     lastEvaluatedWeek: undefined,
     theme: "light",
+    reminderEnabled: false,
+    reminderTime: DEFAULT_REMINDER_TIME,
   };
 }
 

@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { Card } from "../components/Card";
 import type { SyncStatus } from "../lib/useAppState";
 
+type NotificationPermissionState = NotificationPermission | "unsupported";
+
 const STATUS_LABEL: Record<SyncStatus, string> = {
   idle: "Not synced yet",
   syncing: "Syncing…",
@@ -25,6 +27,13 @@ export function Settings({
   onImport,
   onReset,
   syncStatus,
+  reminderEnabled,
+  reminderTime,
+  notificationPermission,
+  onRequestNotificationPermission,
+  onSetReminderEnabled,
+  onSetReminderTime,
+  onSendTestNotification,
 }: {
   theme: "light" | "dark";
   onSetTheme: (theme: "light" | "dark") => void;
@@ -32,10 +41,31 @@ export function Settings({
   onImport: (json: string) => boolean;
   onReset: () => void;
   syncStatus: SyncStatus;
+  reminderEnabled: boolean;
+  reminderTime: string;
+  notificationPermission: NotificationPermissionState;
+  onRequestNotificationPermission: () => Promise<NotificationPermissionState>;
+  onSetReminderEnabled: (enabled: boolean) => void;
+  onSetReminderTime: (time: string) => void;
+  onSendTestNotification: () => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [confirmingReset, setConfirmingReset] = useState(false);
+
+  async function handleReminderToggle(enable: boolean) {
+    if (!enable) {
+      onSetReminderEnabled(false);
+      return;
+    }
+    let permission = notificationPermission;
+    if (permission === "default") {
+      permission = await onRequestNotificationPermission();
+    }
+    if (permission === "granted") {
+      onSetReminderEnabled(true);
+    }
+  }
 
   function handleExport() {
     const json = onExport();
@@ -86,6 +116,67 @@ export function Settings({
             DARK
           </button>
         </div>
+      </Card>
+
+      <Card className="mt-4 p-4">
+        <p className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
+          Reminders
+        </p>
+        <p className="mt-1 font-body text-sm text-text-muted">
+          Get an evening nudge if today's workout isn't logged yet. Only fires while Kratos is
+          open somewhere in your browser — not a true push notification.
+        </p>
+        {notificationPermission === "unsupported" && (
+          <p className="mt-2 font-body text-xs font-semibold text-text-muted">
+            This browser doesn't support notifications.
+          </p>
+        )}
+        {notificationPermission === "denied" && (
+          <p className="mt-2 font-body text-xs font-semibold text-red">
+            Notifications are blocked for this site. Re-enable them in your browser's site
+            settings to turn reminders on.
+          </p>
+        )}
+        <div className="mt-3 flex gap-3">
+          <button
+            type="button"
+            onClick={() => handleReminderToggle(false)}
+            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs ${
+              !reminderEnabled ? "bg-red text-white" : "bg-surface text-text"
+            }`}
+          >
+            OFF
+          </button>
+          <button
+            type="button"
+            disabled={notificationPermission === "unsupported" || notificationPermission === "denied"}
+            onClick={() => handleReminderToggle(true)}
+            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs disabled:opacity-40 ${
+              reminderEnabled ? "bg-red text-white" : "bg-surface text-text"
+            }`}
+          >
+            ON
+          </button>
+        </div>
+        {reminderEnabled && notificationPermission === "granted" && (
+          <div className="mt-3 flex items-center gap-3">
+            <input
+              type="time"
+              value={reminderTime}
+              onChange={(e) => onSetReminderTime(e.target.value)}
+              className="flex-1 rounded-full border-[3px] border-border bg-surface px-3 py-2 font-body text-sm text-text"
+            />
+          </div>
+        )}
+        {notificationPermission === "granted" && (
+          <button
+            type="button"
+            onClick={onSendTestNotification}
+            className="mt-3 w-full rounded-full border-[3px] border-border bg-surface py-2.5 font-display text-xs text-text"
+          >
+            SEND TEST NOTIFICATION
+          </button>
+        )}
       </Card>
 
       <Card className="mt-4 p-4">

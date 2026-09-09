@@ -5,11 +5,23 @@ import { findNewlyUnlocked, generateId } from "./milestones";
 import { createInitialState, loadState, saveState } from "./storage";
 import { currentStreak, getDayState, longestStreak, totalDaysLogged } from "./streak";
 import type { DayState } from "./streak";
+import {
+  currentTimeStr,
+  DEFAULT_REMINDER_TIME,
+  getLastNotifiedDate,
+  isValidReminderTime,
+  setLastNotifiedDate,
+  shouldFireReminder,
+} from "./reminders";
 import { fetchRemoteState, mergeStates, pushRemoteState, statesEqual } from "./sync";
 import type { AppState, Milestone, MilestoneMetric } from "./types";
 import { FREEZE_BANK_CAP } from "./types";
 
 export type SyncStatus = "idle" | "syncing" | "synced" | "offline" | "error";
+
+function currentNotificationPermission(): NotificationPermission | "unsupported" {
+  return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
+}
 
 export function useAppState() {
   const [state, setState] = useState<AppState>(() => loadState());
@@ -17,6 +29,9 @@ export function useAppState() {
   const [freezeToastOpen, setFreezeToastOpen] = useState(false);
   const [celebrationQueue, setCelebrationQueue] = useState<Milestone[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | "unsupported"
+  >(currentNotificationPermission);
 
   // Keep "today" fresh across a real midnight rollover in a long-lived tab.
   useEffect(() => {
@@ -196,6 +211,79 @@ export function useAppState() {
     setCelebrationQueue((q) => [...q, ...unlocked.map((m) => ({ ...m, unlockedAt: now }))]);
   }, [currentStreakDays, totalExtraWorkouts, state.milestones]);
 
+  // Nudge once per day if reminders are on, permission is granted, the configured time has
+  // passed, and today still isn't checked in. Ticks every minute rather than piggybacking on
+  // the "today" interval above, since this needs to notice a time-of-day threshold, not a date
+  // change. lastNotifiedDate lives in localStorage directly (not synced AppState) since
+  // notification permission itself is inherently per-browser.
+  const lastNotifiedDateRef = useRef<string | undefined>(getLastNotifiedDate());
+  useEffect(() => {
+    function checkAndMaybeNotify() {
+      const permission = currentNotificationPermission();
+      setNotificationPermission(permission);
+      const fire = shouldFireReminder({
+        reminderEnabled: state.reminderEnabled ?? false,
+        notificationPermission: permission,
+        reminderTime: state.reminderTime ?? DEFAULT_REMINDER_TIME,
+        nowTime: currentTimeStr(),
+        isTodayDone: checkInDates.has(today),
+        today,
+        lastNotifiedDate: lastNotifiedDateRef.current,
+      });
+      if (!fire) return;
+
+      const notification = new Notification("Kratos", {
+        body:
+          currentStreakDays > 0
+            ? `Don't break your ${currentStreakDays}-day streak — log today's workout.`
+            : "Log today's workout to start a new streak.",
+        icon: "/icons/icon-192.png",
+        tag: "kratos-daily-reminder",
+      });
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+
+      lastNotifiedDateRef.current = today;
+      setLastNotifiedDate(today);
+    }
+
+    checkAndMaybeNotify();
+    const interval = setInterval(checkAndMaybeNotify, 60_000);
+    return () => clearInterval(interval);
+  }, [state.reminderEnabled, state.reminderTime, checkInDates, today, currentStreakDays]);
+
+  const requestNotificationPermission = useCallback(async (): Promise<
+    NotificationPermission | "unsupported"
+  > => {
+    if (typeof Notification === "undefined") return "unsupported";
+    const result = await Notification.requestPermission();
+    setNotificationPermission(result);
+    return result;
+  }, []);
+
+  const setReminderEnabled = useCallback((enabled: boolean) => {
+    setState((prev) => ({ ...prev, reminderEnabled: enabled }));
+  }, []);
+
+  const setReminderTime = useCallback((time: string) => {
+    if (!isValidReminderTime(time)) return;
+    setState((prev) => ({ ...prev, reminderTime: time }));
+  }, []);
+
+  const sendTestNotification = useCallback(() => {
+    if (currentNotificationPermission() !== "granted") return;
+    const notification = new Notification("Kratos", {
+      body: "This is what your daily reminder will look like.",
+      icon: "/icons/icon-192.png",
+    });
+    notification.onclick = () => {
+      window.focus();
+      notification.close();
+    };
+  }, []);
+
   const markTodayDone = useCallback(() => {
     setState((prev) => {
       if (prev.checkIns.some((c) => c.date === today)) return prev;
@@ -344,5 +432,12 @@ export function useAppState() {
     importData,
     resetData,
     syncStatus,
+    reminderEnabled: state.reminderEnabled ?? false,
+    reminderTime: state.reminderTime ?? DEFAULT_REMINDER_TIME,
+    notificationPermission,
+    requestNotificationPermission,
+    setReminderEnabled,
+    setReminderTime,
+    sendTestNotification,
   };
 }

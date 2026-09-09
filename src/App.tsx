@@ -65,6 +65,13 @@ function App() {
           onImport={app.importData}
           onReset={app.resetData}
           syncStatus={app.syncStatus}
+          reminderEnabled={app.reminderEnabled}
+          reminderTime={app.reminderTime}
+          notificationPermission={app.notificationPermission}
+          onRequestNotificationPermission={app.requestNotificationPermission}
+          onSetReminderEnabled={app.setReminderEnabled}
+          onSetReminderTime={app.setReminderTime}
+          onSendTestNotification={app.sendTestNotification}
         />
       )}
 
