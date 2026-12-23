@@ -15,6 +15,12 @@ vi.mock("@netlify/blobs", () => ({
   },
 }));
 
+// The PIN has its own tests (auth.test.ts), which also cover this endpoint refusing without one.
+vi.mock("../lib/auth", async (original) => ({
+  ...(await original<typeof import("../lib/auth")>()),
+  requirePin: (handler: unknown) => handler,
+}));
+
 import handler from "../push-unsubscribe.mts";
 import { upsertSubscription } from "../lib/pushStore";
 

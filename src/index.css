@@ -242,6 +242,27 @@ dialog { border: 0; padding: 0; margin: 0; width: 100%; height: 100%; max-width:
 .rounds { font-size: 90px; line-height: 1; min-width: 1.4em; font-weight: 800; }
 .unlocked svg { width: 130px; }
 
+/* ---------- PIN ---------- */
+.lock { min-height: calc(100dvh - 96px); }
+.pin { width: 100%; max-width: 320px; margin-inline: auto !important; gap: 18px !important; }
+.slots { display: flex; gap: 18px; }
+.slots span { width: 34px; color: var(--ink); opacity: 0.18; transition: transform 0.2s, opacity 0.15s; }
+.slots span.on { opacity: 1; transform: scale(1.2) rotate(90deg); }
+.slots span svg { display: block; }
+dialog .slots span { color: var(--on); }
+.lock .slots span:nth-child(1).on { color: var(--red); }
+.lock .slots span:nth-child(2).on { color: var(--blue); }
+.lock .slots span:nth-child(3).on { color: var(--yel); }
+.slots.wrong { animation: shake 0.35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+.tm .pin-note { font-size: 16px; min-height: 3em; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; justify-items: center; }
+.keys button { width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--ink); background: var(--bg); color: var(--ink); font-size: 30px; font-weight: 800; user-select: none; -webkit-user-select: none; }
+.keys button:active:not(:disabled) { background: var(--ink); color: var(--bg); }
+.keys .word { border-color: transparent; background: none; color: inherit; font-size: 16px; font-weight: 600; }
+.keys .word:disabled { opacity: 0.4; }
+@media (max-height: 640px) { .keys { gap: 8px; } .keys button { width: 64px; height: 64px; font-size: 24px; } }
+
 /* Hover only where there's a real pointer, so a tap on a phone never leaves it stuck. */
 @media (hover: hover) {
   .btn:hover:not(:disabled, .warn, .go) { background: var(--ink); color: var(--bg); }
@@ -250,6 +271,7 @@ dialog { border: 0; padding: 0; margin: 0; width: 100%; height: 100%; max-width:
   .week button:hover { box-shadow: inset 0 0 0 2px var(--ink); }
   .tile:hover { transform: translateY(-4px); }
   .tile:hover .sh svg { transform: rotate(90deg); }
+  .keys button:not(.word):hover { background: var(--ink); color: var(--bg); }
   .chip:hover { background: var(--yel); color: var(--dark); }
   .chip:hover .m { color: inherit; }
   summary:hover { transform: translateX(5px); }

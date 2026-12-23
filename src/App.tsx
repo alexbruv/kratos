@@ -10,6 +10,7 @@ import { dayDoc, planNumber } from "./lib/planLog";
 import { SCREENS } from "./lib/screens";
 import type { Screen } from "./lib/screens";
 import { unlockSound } from "./lib/sound";
+import { applyTheme } from "./lib/theme";
 import { useAppState } from "./lib/useAppState";
 import { Goals } from "./screens/Goals";
 import { Meals } from "./screens/Meals";
@@ -79,9 +80,7 @@ function App() {
   }, [run, updatePlan]);
 
   useEffect(() => {
-    const dark = app.theme === "dark";
-    document.documentElement.classList.toggle("dark", dark);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#12131a" : "#ffffff");
+    applyTheme(app.theme);
   }, [app.theme]);
 
   return (

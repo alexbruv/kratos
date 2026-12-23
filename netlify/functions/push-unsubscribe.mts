@@ -1,13 +1,7 @@
 import { removeSubscription } from "./lib/pushStore";
+import { jsonResponse, requirePin } from "./lib/auth";
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-export default async (req: Request) => {
+export default requirePin(async (req: Request) => {
   if (req.method !== "POST") return jsonResponse({ error: "method not allowed" }, 405);
 
   let body: unknown;
@@ -24,7 +18,7 @@ export default async (req: Request) => {
 
   await removeSubscription(endpoint);
   return jsonResponse({ ok: true });
-};
+});
 
 export const config = {
   path: "/api/push-unsubscribe",

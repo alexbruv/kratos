@@ -1,12 +1,6 @@
 import { isValidReminderTime } from "../../src/lib/reminders";
 import { upsertSubscription } from "./lib/pushStore";
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
+import { jsonResponse, requirePin } from "./lib/auth";
 
 function isValidBody(body: unknown): body is {
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } };
@@ -30,7 +24,7 @@ function isValidBody(body: unknown): body is {
   );
 }
 
-export default async (req: Request) => {
+export default requirePin(async (req: Request) => {
   if (req.method !== "POST") return jsonResponse({ error: "method not allowed" }, 405);
 
   let body: unknown;
@@ -52,7 +46,7 @@ export default async (req: Request) => {
   });
 
   return jsonResponse({ ok: true });
-};
+});
 
 export const config = {
   path: "/api/push-subscribe",

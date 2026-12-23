@@ -1,13 +1,7 @@
 import webpush from "web-push";
 import { VAPID_PUBLIC_KEY } from "../../src/lib/push";
 import { getSubscriptions, removeSubscription } from "./lib/pushStore";
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
+import { jsonResponse, requirePin } from "./lib/auth";
 
 /** Only VAPID_PRIVATE_KEY needs to be a server secret — the public half is the same non-secret
  * constant the client subscribes with, so it's imported rather than duplicated as an env var. */
@@ -20,7 +14,7 @@ function configureWebPush(): boolean {
 
 /** Sends one push immediately to a single device — backs the Settings "send test notification"
  * button with a real round trip through the push pipeline, not just a local preview. */
-export default async (req: Request) => {
+export default requirePin(async (req: Request) => {
   if (req.method !== "POST") return jsonResponse({ error: "method not allowed" }, 405);
 
   if (!configureWebPush()) {
@@ -57,7 +51,7 @@ export default async (req: Request) => {
     }
     return jsonResponse({ error: "push send failed" }, 502);
   }
-};
+});
 
 export const config = {
   path: "/api/push-test",

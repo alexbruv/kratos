@@ -2,7 +2,7 @@
 
 A kettlebell and meal prep tracker built around one streak. Tick off four short sessions a day with a guided timer, log food, steps and weight, work through the Monday cook-up, and keep the streak alive.
 
-This build is intentionally single-user (see **Sync** below): every device that opens it shares the same data automatically, with no accounts.
+This build is intentionally single-user (see **Sync** below): every device that opens it shares the same data automatically, behind one PIN.
 
 ## What's where
 
@@ -27,10 +27,20 @@ State is local component state + `localStorage` via a custom hook (`src/lib/useA
 
 ### How sync works
 
-- There's no login and this is built for one person, so every device reads/writes the *same* fixed blob (the id is a constant in `src/lib/sync.ts`) — open the app on a new device and it's already synced, no pairing step.
+- This is built for one person, so every device reads/writes the *same* fixed blob (the id is a constant in `src/lib/sync.ts`) — open the app on a new device and it's already synced, no pairing step.
 - Whenever online, every sync pulls, merges, then pushes: on open, when the app comes back to the front, and shortly after each change. If the pull fails nothing is pushed, so a stale device can't overwrite a newer one. The merge never loses data: everything logged against the plan carries a per-field timestamp and the newest change to each field wins (`src/lib/planLog.ts`); older check-ins union by date; a reward you edited or deleted anywhere wins over a stale copy elsewhere (each edit is timestamped, and deletions are permanent tombstones so a sync can't resurrect something you removed).
-- Since it's a single fixed id rather than a per-user secret, treat the deployed URL itself as the access boundary — anyone who can reach `/api/sync` on your deployment can read or overwrite your data, which includes weight and food logs. Fine for a private/personal deployment; don't make this build public without adding real auth.
+- Every data endpoint needs the PIN (next section), so the deployed URL and this source being public don't expose anything.
 - Sync is a convenience layer on top of localStorage, not a replacement for backups — Export/Import in Settings remains the belt-and-suspenders option (e.g. before clearing all site data on every device at once).
+
+## PIN
+
+Kratos asks for a 4-digit PIN once per device. **The first device to open a new deployment chooses it, so do that straight after deploying.** Nothing can be read or written until it's set.
+
+- It's checked on the server (`netlify/functions/auth.mts`), stored only as a salted hash, and exchanged for a token the device keeps. `requirePin` wraps every other endpoint.
+- Five wrong tries lock PIN entry for a minute, then 5, 15, 60 minutes and 6 hours for each further miss. Devices that are already unlocked aren't affected.
+- Changing it in Settings signs every other device out.
+- **Forgotten it?** Set `KRATOS_PIN` to 4 digits in the site's Netlify environment variables and redeploy. While set, that is the PIN.
+- The PIN protects the shared copy. Each device also keeps its own copy in browser storage, so anyone with your unlocked phone can still see it.
 
 ## Push notifications
 
@@ -69,7 +79,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` alone serves the SPA but not `/api/*` (there's no Netlify Function runtime behind plain Vite). To exercise sync or push locally, run the Netlify Function server alongside it — `vite.config.ts` already proxies `/api/*` to it:
+`npm run dev` alone serves the SPA but not `/api/*`, so it stops at the PIN screen (there's no Netlify Function runtime behind plain Vite). To exercise sync or push locally, run the Netlify Function server alongside it — `vite.config.ts` already proxies `/api/*` to it:
 
 ```sh
 npx netlify functions:serve --port 9999   # in one terminal

@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { ChangePin } from "../components/ChangePin";
+import { lockDevice } from "../lib/auth";
 import type { SyncStatus, useAppState } from "../lib/useAppState";
 
 const SYNC_LABEL: Record<SyncStatus, string> = {
@@ -65,6 +67,9 @@ export function Settings({ app }: { app: ReturnType<typeof useAppState> }) {
       setImportMessage(ok ? "Data imported." : "That file couldn't be read.");
     });
   }
+
+  const [changingPin, setChangingPin] = useState(false);
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
 
   const remindersReady = reminderEnabled && notificationPermission === "granted";
   const working = pushSetupStatus === "working";
@@ -157,6 +162,35 @@ export function Settings({ app }: { app: ReturnType<typeof useAppState> }) {
             <input ref={fileInputRef} type="file" accept="application/json" hidden onChange={handleImportFile} />
           </div>
           {importMessage && <p className="m s lead">{importMessage}</p>}
+        </div>
+
+        <div>
+          <h2>PIN</h2>
+          <p className="lead">This device stays unlocked until you lock it. Changing the PIN locks all your other devices.</p>
+          <div className="row" style={{ marginTop: 14 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setPinMessage(null);
+                setChangingPin(true);
+              }}
+            >
+              Change PIN
+            </button>
+            <button type="button" className="btn" onClick={lockDevice}>
+              Lock this device
+            </button>
+          </div>
+          {pinMessage && <p className="m s lead" role="status">{pinMessage}</p>}
+          {changingPin && (
+            <ChangePin
+              onClose={(changed) => {
+                setChangingPin(false);
+                if (changed) setPinMessage("PIN changed.");
+              }}
+            />
+          )}
         </div>
 
         <div>

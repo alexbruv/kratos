@@ -1,17 +1,11 @@
 import { getStore } from "@netlify/blobs";
+import { jsonResponse, requirePin } from "./lib/auth";
 
 const STORE_NAME = "kratos-state";
 // A fully logged day is roughly 0.5 KB, so this is about a decade of daily use.
 const MAX_BODY_BYTES = 2_000_000;
 
 const DEVICE_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/;
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 function isValidCheckIn(c: unknown): c is { date: string } {
   return (
@@ -45,7 +39,7 @@ function isValidMilestone(m: unknown): boolean {
 }
 
 /**
- * Minimal shape check — this is an unauthenticated endpoint (no accounts by design), so we don't
+ * Minimal shape check — the PIN says who is writing, not that what they send is well formed, so don't
  * trust the body beyond "does this look like the AppState this app actually writes." Only
  * checkIns and milestones are required, since older stored payloads (and this validator, applied
  * only to new writes) predate extraWorkouts and plan — the client normalizes a missing field to [] itself.
@@ -67,7 +61,7 @@ function isValidAppState(
   );
 }
 
-export default async (req: Request) => {
+export default requirePin(async (req: Request) => {
   const url = new URL(req.url);
   const deviceId = url.searchParams.get("deviceId");
   if (!deviceId || !DEVICE_ID_PATTERN.test(deviceId)) {
@@ -104,7 +98,7 @@ export default async (req: Request) => {
   }
 
   return jsonResponse({ error: "method not allowed" }, 405);
-};
+});
 
 export const config = {
   path: "/api/sync",

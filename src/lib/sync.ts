@@ -1,3 +1,4 @@
+import { apiFetch } from "./auth";
 import { milestoneMetric, sortMilestones } from "./milestones";
 import { mergePlans, normalizePlan, plansEqual } from "./planLog";
 import type { AppState, ExtraWorkout, Milestone } from "./types";
@@ -36,7 +37,7 @@ function normalizeRemoteState(data: Partial<AppState>): AppState {
  */
 export async function fetchRemoteState(): Promise<AppState | null | undefined> {
   try {
-    const res = await fetch(`${SYNC_ENDPOINT}?deviceId=${SYNC_ID}`);
+    const res = await apiFetch(`${SYNC_ENDPOINT}?deviceId=${SYNC_ID}`);
     if (res.status === 404) return null;
     if (!res.ok) return undefined;
     if (!res.headers.get("content-type")?.includes("application/json")) return undefined;
@@ -48,7 +49,7 @@ export async function fetchRemoteState(): Promise<AppState | null | undefined> {
 
 export async function pushRemoteState(state: AppState): Promise<boolean> {
   try {
-    const res = await fetch(`${SYNC_ENDPOINT}?deviceId=${SYNC_ID}`, {
+    const res = await apiFetch(`${SYNC_ENDPOINT}?deviceId=${SYNC_ID}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(state),

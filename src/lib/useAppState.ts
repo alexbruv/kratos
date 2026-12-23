@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiFetch } from "./auth";
 import { todayStr } from "./dates";
 import { reconcileFreezeState } from "./freeze";
 import { findNewlyUnlocked, generateId } from "./milestones";
@@ -22,7 +23,7 @@ function currentNotificationPermission(): NotificationPermission | "unsupported"
 
 async function postJson(path: string, body: unknown): Promise<boolean> {
   try {
-    const res = await fetch(path, {
+    const res = await apiFetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
