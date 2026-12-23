@@ -5,6 +5,7 @@ import { findNewlyUnlocked, generateId } from "./milestones";
 import { createInitialState, loadState, saveState } from "./storage";
 import { currentStreak, getDayState, longestStreak, totalDaysLogged } from "./streak";
 import type { DayState } from "./streak";
+import { normalizePlan, setPlanFields, trainedDates } from "./planLog";
 import { DEFAULT_REMINDER_TIME, isValidReminderTime } from "./reminders";
 import { isPushSupported, urlBase64ToUint8Array, VAPID_PUBLIC_KEY } from "./push";
 import { fetchRemoteState, mergeStates, pushRemoteState, statesEqual } from "./sync";
@@ -96,9 +97,11 @@ export function useAppState() {
     };
   }, []);
 
+  // Days ahead of today can hold logged meals but never a trained day.
   const checkInDates = useMemo(
-    () => new Set(state.checkIns.map((c) => c.date)),
-    [state.checkIns],
+    () =>
+      new Set([...trainedDates({ checkIns: state.checkIns, plan: state.plan })].filter((d) => d <= today)),
+    [state.checkIns, state.plan, today],
   );
 
   const freeze = useMemo(
@@ -158,22 +161,37 @@ export function useAppState() {
   // pre-merge write can never race ahead of it and clobber the remote.
   const hasInitialSyncedRef = useRef(false);
 
-  // Pull the shared blob (same one this app's other devices/browsers write to), merge it into
-  // local (never destructive — union of check-ins and milestones), then push the merged result
-  // back up. Runs once on mount.
-  useEffect(() => {
-    let cancelled = false;
+  // Reset and import replace everything on purpose, so the next sync must overwrite the shared
+  // copy instead of merging with it (which would bring back what was just cleared).
+  const overwriteRemoteRef = useRef(false);
+  const syncRunningRef = useRef(false);
+  const syncAgainRef = useRef(false);
+
+  /**
+   * Pull the shared blob, merge it in, push the result. Always in that order: pushing without
+   * pulling first would let a PC left open all day overwrite what the phone logged meanwhile.
+   */
+  const syncNow = useCallback(async () => {
+    if (syncRunningRef.current) {
+      syncAgainRef.current = true;
+      return;
+    }
+    syncRunningRef.current = true;
     setSyncStatus("syncing");
-
-    (async () => {
-      const remote = await fetchRemoteState();
-      if (cancelled) return;
-
-      // What we push is a best-effort snapshot from just before this point — if the user
-      // checked in during the fetch, that edit still lands locally (re-merged fresh inside
-      // the updater below, so it's never lost) and reaches the remote on the very next push.
-      const toPush = remote ? mergeStates(canonicalStateRef.current, remote) : canonicalStateRef.current;
-
+    let ok = false;
+    do {
+      syncAgainRef.current = false;
+      const overwrite = overwriteRemoteRef.current;
+      const remote = overwrite ? null : await fetchRemoteState();
+      if (remote === undefined) {
+        ok = false;
+        continue;
+      }
+      // The user reset or imported while that pull was in flight: go round again and overwrite.
+      if (overwriteRemoteRef.current !== overwrite) {
+        syncAgainRef.current = true;
+        continue;
+      }
       if (remote) {
         setState((prev) => {
           const merged = mergeStates(prev, remote);
@@ -183,48 +201,44 @@ export function useAppState() {
                 ...prev,
                 checkIns: merged.checkIns,
                 extraWorkouts: merged.extraWorkouts,
+                deletedExtraWorkoutIds: merged.deletedExtraWorkoutIds,
                 milestones: merged.milestones,
                 deletedMilestoneIds: merged.deletedMilestoneIds,
+                plan: merged.plan,
               };
         });
       }
+      // Edits made during the pull are in local state already and go up on the next round.
+      const toPush = remote ? mergeStates(canonicalStateRef.current, remote) : canonicalStateRef.current;
+      ok = remote && statesEqual(toPush, remote) ? true : await pushRemoteState(toPush);
+      if (ok && overwrite) overwriteRemoteRef.current = false;
+    } while (syncAgainRef.current);
+    hasInitialSyncedRef.current = true;
+    syncRunningRef.current = false;
+    setSyncStatus(ok ? "synced" : "offline");
+  }, []);
 
-      const ok = await pushRemoteState(toPush);
-      if (cancelled) return;
-      hasInitialSyncedRef.current = true;
-      setSyncStatus(ok ? "synced" : "offline");
-    })();
-
-    return () => {
-      cancelled = true;
+  // On open, whenever the app comes back to the front, and when connectivity returns.
+  useEffect(() => {
+    void syncNow();
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && !syncRunningRef.current) void syncNow();
     };
-  }, []);
+    const onOnline = () => void syncNow();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [syncNow]);
 
-  // Push any subsequent local change up, debounced so a burst of updates (e.g. reconciling
-  // several days at once) doesn't fire a request per change.
+  // After any local change, debounced so a burst of taps is one request.
   useEffect(() => {
-    if (!hasInitialSyncedRef.current) return;
-    const timer = setTimeout(() => {
-      setSyncStatus("syncing");
-      pushRemoteState(canonicalState).then((ok) => {
-        setSyncStatus(ok ? "synced" : "offline");
-      });
-    }, 800);
+    if (!hasInitialSyncedRef.current && !syncRunningRef.current) return;
+    const timer = setTimeout(() => void syncNow(), 800);
     return () => clearTimeout(timer);
-  }, [canonicalState]);
-
-  // Retry immediately when connectivity returns, rather than waiting for the next local change.
-  useEffect(() => {
-    function handleOnline() {
-      if (!hasInitialSyncedRef.current) return;
-      setSyncStatus("syncing");
-      pushRemoteState(canonicalStateRef.current).then((ok) => {
-        setSyncStatus(ok ? "synced" : "offline");
-      });
-    }
-    window.addEventListener("online", handleOnline);
-    return () => window.removeEventListener("online", handleOnline);
-  }, []);
+  }, [canonicalState, syncNow]);
 
   // Surface a one-time toast whenever the freeze bank increases after the initial load.
   const prevBankRef = useRef<number | null>(null);
@@ -341,15 +355,12 @@ export function useAppState() {
     return postJson("/api/push-test", { endpoint: subscription.endpoint });
   }, []);
 
-  const markTodayDone = useCallback(() => {
-    setState((prev) => {
-      if (prev.checkIns.some((c) => c.date === today)) return prev;
-      return { ...prev, checkIns: [...prev.checkIns, { date: today }] };
-    });
-  }, [today]);
+  const updatePlan = useCallback((docId: string, values: Record<string, unknown>) => {
+    setState((prev) => ({ ...prev, plan: setPlanFields(prev.plan, docId, values) }));
+  }, []);
 
-  // A second (or third...) workout the same day — logged separately from the streak-counting
-  // check-in above, so it never affects the streak.
+  // A workout on top of the day's planned sessions. It counts towards bonus rewards, never the
+  // streak.
   const addExtraWorkout = useCallback(() => {
     setState((prev) => ({
       ...prev,
@@ -360,11 +371,12 @@ export function useAppState() {
   // Undo for a mis-tap — only ever removes one of today's own entries, never an earlier day's.
   const removeLastExtraWorkoutToday = useCallback(() => {
     setState((prev) => {
-      const lastIndex = prev.extraWorkouts.findLastIndex((w) => w.date === today);
-      if (lastIndex === -1) return prev;
+      const last = prev.extraWorkouts.findLast((w) => w.date === today);
+      if (!last) return prev;
       return {
         ...prev,
-        extraWorkouts: prev.extraWorkouts.filter((_, i) => i !== lastIndex),
+        extraWorkouts: prev.extraWorkouts.filter((w) => w.id !== last.id),
+        deletedExtraWorkoutIds: [...prev.deletedExtraWorkoutIds, last.id],
       };
     });
   }, [today]);
@@ -443,7 +455,9 @@ export function useAppState() {
         ...createInitialState(),
         ...parsed,
         milestones: parsed.milestones?.length ? parsed.milestones : createInitialState().milestones,
+        plan: normalizePlan(parsed.plan),
       });
+      overwriteRemoteRef.current = true;
       queuedMilestoneIdsRef.current.clear();
       return true;
     } catch {
@@ -452,10 +466,11 @@ export function useAppState() {
   }, []);
 
   const resetData = useCallback(() => {
+    overwriteRemoteRef.current = true;
     setState(createInitialState());
     setCelebrationQueue([]);
     setFreezeToastOpen(false);
-    prevBankRef.current = 0;
+    prevBankRef.current = null;
     queuedMilestoneIdsRef.current.clear();
   }, []);
 
@@ -478,7 +493,8 @@ export function useAppState() {
     dismissFreezeToast,
     celebration: celebrationQueue[0] ?? null,
     dismissCelebration,
-    markTodayDone,
+    plan: state.plan,
+    updatePlan,
     addExtraWorkout,
     removeLastExtraWorkoutToday,
     addCustomReward,

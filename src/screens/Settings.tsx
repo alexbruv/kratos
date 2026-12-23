@@ -1,58 +1,24 @@
 import { useRef, useState } from "react";
-import { Card } from "../components/Card";
-import type { PushSetupStatus, SyncStatus } from "../lib/useAppState";
+import type { SyncStatus, useAppState } from "../lib/useAppState";
 
-type NotificationPermissionState = NotificationPermission | "unsupported";
-
-const STATUS_LABEL: Record<SyncStatus, string> = {
+const SYNC_LABEL: Record<SyncStatus, string> = {
   idle: "Not synced yet",
   syncing: "Syncing…",
   synced: "Synced",
-  offline: "Offline — saved on this device",
-  error: "Sync error — saved on this device",
+  offline: "Offline. Saved on this device",
+  error: "Sync failed. Saved on this device",
 };
 
-const STATUS_DOT: Record<SyncStatus, string> = {
-  idle: "bg-text-muted",
-  syncing: "bg-yellow",
-  synced: "bg-blue",
-  offline: "bg-text-muted",
-  error: "bg-red",
+const SYNC_COLOR: Record<SyncStatus, string> = {
+  idle: "var(--mute)",
+  syncing: "var(--yel)",
+  synced: "var(--blue)",
+  offline: "var(--mute)",
+  error: "var(--red)",
 };
 
-export function Settings({
-  theme,
-  onSetTheme,
-  onExport,
-  onImport,
-  onReset,
-  syncStatus,
-  reminderEnabled,
-  reminderTime,
-  notificationPermission,
-  pushSetupStatus,
-  pushSetupError,
-  onRequestNotificationPermission,
-  onSetReminderEnabled,
-  onSetReminderTime,
-  onSendTestNotification,
-}: {
-  theme: "light" | "dark";
-  onSetTheme: (theme: "light" | "dark") => void;
-  onExport: () => string;
-  onImport: (json: string) => boolean;
-  onReset: () => void;
-  syncStatus: SyncStatus;
-  reminderEnabled: boolean;
-  reminderTime: string;
-  notificationPermission: NotificationPermissionState;
-  pushSetupStatus: PushSetupStatus;
-  pushSetupError: string | null;
-  onRequestNotificationPermission: () => Promise<NotificationPermissionState>;
-  onSetReminderEnabled: (enabled: boolean) => Promise<boolean>;
-  onSetReminderTime: (time: string) => void;
-  onSendTestNotification: () => Promise<boolean>;
-}) {
+export function Settings({ app }: { app: ReturnType<typeof useAppState> }) {
+  const { theme, syncStatus, reminderEnabled, reminderTime, notificationPermission, pushSetupStatus, pushSetupError } = app;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -61,26 +27,26 @@ export function Settings({
   async function handleReminderToggle(enable: boolean) {
     setTestResult(null);
     if (!enable) {
-      await onSetReminderEnabled(false);
+      await app.setReminderEnabled(false);
       return;
     }
     let permission = notificationPermission;
     if (permission === "default") {
-      permission = await onRequestNotificationPermission();
+      permission = await app.requestNotificationPermission();
     }
     if (permission === "granted") {
-      await onSetReminderEnabled(true);
+      await app.setReminderEnabled(true);
     }
   }
 
   async function handleSendTest() {
     setTestResult("Sending…");
-    const ok = await onSendTestNotification();
+    const ok = await app.sendTestNotification();
     setTestResult(ok ? "Sent — check your notifications." : "Couldn't send a test notification.");
   }
 
   function handleExport() {
-    const json = onExport();
+    const json = app.exportData();
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -95,210 +61,134 @@ export function Settings({
     e.target.value = "";
     if (!file) return;
     file.text().then((text) => {
-      const ok = onImport(text);
+      const ok = app.importData(text);
       setImportMessage(ok ? "Data imported." : "That file couldn't be read.");
     });
   }
 
+  const remindersReady = reminderEnabled && notificationPermission === "granted";
+  const working = pushSetupStatus === "working";
+
   return (
-    <div className="min-h-[100dvh] px-5 pb-28 pt-6">
-      <h1 className="font-display text-2xl text-text">Settings</h1>
-
-      <Card className="mt-5 p-4">
-        <p className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-          Appearance
-        </p>
-        <div className="mt-3 flex gap-3">
-          <button
-            type="button"
-            onClick={() => onSetTheme("light")}
-            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs ${
-              theme === "light" ? "bg-red text-white" : "bg-surface text-text"
-            }`}
-          >
-            LIGHT
-          </button>
-          <button
-            type="button"
-            onClick={() => onSetTheme("dark")}
-            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs ${
-              theme === "dark" ? "bg-red text-white" : "bg-surface text-text"
-            }`}
-          >
-            DARK
-          </button>
-        </div>
-      </Card>
-
-      <Card className="mt-4 p-4">
-        <p className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-          Reminders
-        </p>
-        <p className="mt-1 font-body text-sm text-text-muted">
-          Get an evening push notification if today's workout isn't logged yet — arrives even if
-          Kratos is fully closed. On iPhone, add Kratos to your Home Screen first (Share → Add to
-          Home Screen) — push only works from the installed app, not a Safari tab.
-        </p>
-        {notificationPermission === "unsupported" && (
-          <p className="mt-2 font-body text-xs font-semibold text-text-muted">
-            This browser doesn't support push notifications.
+    <>
+      <h1>Settings</h1>
+      <div className="two" style={{ marginTop: 30 }}>
+        <div>
+          <h2>Reminder</h2>
+          <p className="lead">
+            A notification if you haven’t logged a session by the time you choose, even with Kratos closed. On iPhone, add
+            Kratos to your Home Screen first (Share, then Add to Home Screen).
           </p>
-        )}
-        {notificationPermission === "denied" && (
-          <p className="mt-2 font-body text-xs font-semibold text-red">
-            Notifications are blocked for this site. Re-enable them in your browser's site
-            settings to turn reminders on.
-          </p>
-        )}
-        {pushSetupStatus === "error" && pushSetupError && (
-          <p className="mt-2 font-body text-xs font-semibold text-red">{pushSetupError}</p>
-        )}
-        <div className="mt-3 flex gap-3">
-          <button
-            type="button"
-            disabled={pushSetupStatus === "working"}
-            onClick={() => handleReminderToggle(false)}
-            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs disabled:opacity-40 ${
-              !reminderEnabled ? "bg-red text-white" : "bg-surface text-text"
-            }`}
-          >
-            OFF
-          </button>
-          <button
-            type="button"
-            disabled={
-              pushSetupStatus === "working" ||
-              notificationPermission === "unsupported" ||
-              notificationPermission === "denied"
-            }
-            onClick={() => handleReminderToggle(true)}
-            className={`flex-1 rounded-full border-[3px] border-border py-2.5 font-display text-xs disabled:opacity-40 ${
-              reminderEnabled ? "bg-red text-white" : "bg-surface text-text"
-            }`}
-          >
-            {pushSetupStatus === "working" ? "…" : "ON"}
-          </button>
-        </div>
-        {reminderEnabled && notificationPermission === "granted" && (
-          <div className="mt-3 flex items-center gap-3">
-            <input
-              type="time"
-              value={reminderTime}
-              onChange={(e) => onSetReminderTime(e.target.value)}
-              className="flex-1 rounded-full border-[3px] border-border bg-surface px-3 py-2 font-body text-sm text-text"
-            />
-          </div>
-        )}
-        {reminderEnabled && notificationPermission === "granted" && (
-          <button
-            type="button"
-            onClick={handleSendTest}
-            className="mt-3 w-full rounded-full border-[3px] border-border bg-surface py-2.5 font-display text-xs text-text"
-          >
-            SEND TEST NOTIFICATION
-          </button>
-        )}
-        {testResult && (
-          <p className="mt-2 font-body text-xs font-semibold text-text-muted">{testResult}</p>
-        )}
-      </Card>
-
-      <Card className="mt-4 p-4">
-        <div className="flex items-center justify-between">
-          <p className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-            Sync
-          </p>
-          <span className="flex items-center gap-1.5 font-body text-xs font-semibold text-text-muted">
-            <span className={`h-2 w-2 rounded-full ${STATUS_DOT[syncStatus]}`} />
-            {STATUS_LABEL[syncStatus]}
-          </span>
-        </div>
-        <p className="mt-1 font-body text-sm text-text-muted">
-          Your data lives on this device first — nothing here needs a connection. Whenever
-          you're online, it also backs up automatically and syncs across your phone, PC, or any
-          other device you open this on — no setup needed.
-        </p>
-      </Card>
-
-      <Card className="mt-4 p-4">
-        <p className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-          Your data
-        </p>
-        <p className="mt-1 font-body text-sm text-text-muted">
-          Export a backup any time — cheap insurance on top of sync.
-        </p>
-        <div className="mt-3 flex gap-3">
-          <button
-            type="button"
-            onClick={handleExport}
-            className="flex-1 rounded-full border-[3px] border-border bg-blue py-2.5 font-display text-xs text-white shadow-[3px_3px_0_0_var(--color-border)]"
-          >
-            EXPORT
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex-1 rounded-full border-[3px] border-border bg-surface py-2.5 font-display text-xs text-text"
-          >
-            IMPORT
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json"
-            className="hidden"
-            onChange={handleImportFile}
-          />
-        </div>
-        {importMessage && (
-          <p className="mt-2 font-body text-xs font-semibold text-text-muted">{importMessage}</p>
-        )}
-      </Card>
-
-      <Card className="mt-4 p-4">
-        <p className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-          About
-        </p>
-        <p className="mt-1 font-body text-sm text-text-muted">
-          Kratos — one tap a day, one streak to protect. No accounts, no cloud, no tracking
-          depth. Just today's workout.
-        </p>
-      </Card>
-
-      <Card className="mt-4 p-4">
-        <p className="font-body text-xs font-bold uppercase tracking-wide text-red">
-          Danger zone
-        </p>
-        {confirmingReset ? (
-          <div className="mt-2 flex gap-3">
+          {notificationPermission === "unsupported" && (
+            <p className="lead">This browser doesn’t support notifications.</p>
+          )}
+          {notificationPermission === "denied" && (
+            <p className="lead danger">
+              Notifications are blocked for this site. Allow them in your browser’s site settings, then turn this on.
+            </p>
+          )}
+          {pushSetupStatus === "error" && pushSetupError && <p className="lead danger">{pushSetupError}</p>}
+          <div className="row" style={{ marginTop: 14 }}>
             <button
               type="button"
-              onClick={() => setConfirmingReset(false)}
-              className="flex-1 rounded-full border-[3px] border-border bg-surface py-2.5 font-display text-xs text-text"
+              className="btn"
+              aria-pressed={!reminderEnabled}
+              disabled={working}
+              onClick={() => handleReminderToggle(false)}
             >
-              CANCEL
+              Off
             </button>
             <button
               type="button"
-              onClick={() => {
-                onReset();
-                setConfirmingReset(false);
-              }}
-              className="flex-1 rounded-full border-[3px] border-border bg-red py-2.5 font-display text-xs text-white"
+              className="btn"
+              aria-pressed={reminderEnabled}
+              disabled={working || notificationPermission === "unsupported" || notificationPermission === "denied"}
+              onClick={() => handleReminderToggle(true)}
             >
-              CONFIRM RESET
+              {working ? "Setting up…" : "On"}
+            </button>
+            {remindersReady && (
+              <input
+                type="time"
+                aria-label="Reminder time"
+                value={reminderTime}
+                onChange={(e) => app.setReminderTime(e.target.value)}
+                style={{ width: 140 }}
+              />
+            )}
+          </div>
+          {remindersReady && (
+            <button type="button" className="btn" style={{ marginTop: 12 }} onClick={handleSendTest}>
+              Send a test
+            </button>
+          )}
+          {testResult && <p className="m s lead">{testResult}</p>}
+        </div>
+
+        <div>
+          <h2>Appearance</h2>
+          <div className="row" style={{ marginTop: 14 }}>
+            <button type="button" className="btn" aria-pressed={theme === "light"} onClick={() => app.setTheme("light")}>
+              Light
+            </button>
+            <button type="button" className="btn" aria-pressed={theme === "dark"} onClick={() => app.setTheme("dark")}>
+              Dark
             </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmingReset(true)}
-            className="mt-2 w-full rounded-full border-[3px] border-border bg-surface py-2.5 font-display text-xs text-red"
-          >
-            RESET ALL DATA
-          </button>
-        )}
-      </Card>
-    </div>
+        </div>
+
+        <div>
+          <h2>Your data</h2>
+          <p className="row" style={{ marginTop: 10 }}>
+            <span style={{ width: 12, height: 12, borderRadius: "50%", background: SYNC_COLOR[syncStatus] }} />
+            <b>{SYNC_LABEL[syncStatus]}</b>
+          </p>
+          <p className="lead">
+            Everything works offline and is saved on this device first, then shared with your other devices whenever you’re
+            online.
+          </p>
+          <div className="row" style={{ marginTop: 14 }}>
+            <button type="button" className="btn" onClick={handleExport}>
+              Export a backup
+            </button>
+            <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
+              Import a backup
+            </button>
+            <input ref={fileInputRef} type="file" accept="application/json" hidden onChange={handleImportFile} />
+          </div>
+          {importMessage && <p className="m s lead">{importMessage}</p>}
+        </div>
+
+        <div>
+          <h2>Start over</h2>
+          <p className="lead">
+            Clears every session, meal, weigh-in, goal and streak, here and in the shared copy. Export a backup first.
+          </p>
+          <div className="row" style={{ marginTop: 14 }}>
+            {confirmingReset ? (
+              <>
+                <button type="button" className="btn" onClick={() => setConfirmingReset(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn warn"
+                  onClick={() => {
+                    app.resetData();
+                    setConfirmingReset(false);
+                  }}
+                >
+                  Yes, delete everything
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn danger" onClick={() => setConfirmingReset(true)}>
+                Delete everything
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

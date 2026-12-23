@@ -1,3 +1,5 @@
+import type { PlanLog } from "./planLog";
+
 export interface CheckIn {
   date: string; // "YYYY-MM-DD", local calendar date, one entry max per date
 }
@@ -27,10 +29,12 @@ export interface Milestone {
 }
 
 export interface AppState {
-  checkIns: CheckIn[]; // append-only log of completed days
-  extraWorkouts: ExtraWorkout[]; // bonus workouts logged beyond the day's check-in
+  checkIns: CheckIn[]; // days marked done before the plan existed — new ones are derived from `plan`
+  extraWorkouts: ExtraWorkout[]; // bonus workouts logged beyond the day's planned sessions
+  deletedExtraWorkoutIds: string[]; // tombstones, so an undone entry can't come back from a sync
   milestones: Milestone[]; // built-in (seeded once) + custom, merged
   deletedMilestoneIds: string[]; // tombstones — deletion is permanent and wins over any sync
+  plan: PlanLog; // sessions, food, steps, weight and prep ticks — see planLog.ts
   freezeBank: number; // available *regular* freezes, capped (default max FREEZE_BANK_CAP)
   freezeUsedDates: string[]; // dates protected by a regular freeze — costs a bank slot
   gimmeUsedDates: string[]; // dates protected by a free weekly "gimme" day — costs nothing

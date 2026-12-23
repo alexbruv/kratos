@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 export interface RewardFormValues {
   days: number;
   title: string;
@@ -9,89 +7,46 @@ export interface RewardFormValues {
 export function RewardForm({
   initial,
   submitLabel,
-  thresholdLabel = "Days",
-  thresholdPlaceholder = "730",
+  thresholdLabel,
+  thresholdPlaceholder,
   onSubmit,
   onCancel,
 }: {
-  initial?: Partial<RewardFormValues>;
+  initial?: RewardFormValues;
   submitLabel: string;
-  thresholdLabel?: string;
+  thresholdLabel: string;
   thresholdPlaceholder?: string;
   onSubmit: (values: RewardFormValues) => void;
   onCancel: () => void;
 }) {
-  const [days, setDays] = useState(initial?.days?.toString() ?? "");
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [note, setNote] = useState(initial?.note ?? "");
-  const daysNum = Number(days);
-  const valid = title.trim().length > 0 && Number.isInteger(daysNum) && daysNum > 0;
-
   return (
     <form
-      className="flex flex-col gap-3"
+      className="form"
+      style={{ marginBottom: 18 }}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!valid) return;
-        onSubmit({ days: daysNum, title: title.trim(), note: note.trim() });
+        const data = new FormData(e.currentTarget);
+        const title = String(data.get("title")).trim();
+        if (!title) return;
+        onSubmit({ days: Number(data.get("days")), title, note: String(data.get("note")).trim() });
       }}
     >
-      <label className="flex flex-col gap-1">
-        <span className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-          {thresholdLabel}
-        </span>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={1}
-          value={days}
-          onChange={(e) => setDays(e.target.value)}
-          placeholder={thresholdPlaceholder}
-          className="rounded-lg border-[3px] border-border bg-bg px-3 py-2 font-body text-base text-text outline-none"
-        />
+      <label>
+        {thresholdLabel}
+        <input name="days" type="number" inputMode="numeric" min={1} step={1} required defaultValue={initial?.days} placeholder={thresholdPlaceholder} />
       </label>
-      <label className="flex flex-col gap-1">
-        <span className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-          Title
-        </span>
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Bali trip"
-          maxLength={60}
-          className="rounded-lg border-[3px] border-border bg-bg px-3 py-2 font-body text-base text-text outline-none"
-        />
+      <label>
+        Reward
+        <input name="title" required maxLength={60} defaultValue={initial?.title} placeholder="Bali trip" />
       </label>
-      <label className="flex flex-col gap-1">
-        <span className="font-body text-xs font-bold uppercase tracking-wide text-text-muted">
-          Note (optional)
-        </span>
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Two weeks, all-inclusive, booked for the day I hit it."
-          maxLength={200}
-          rows={2}
-          className="resize-none rounded-lg border-[3px] border-border bg-bg px-3 py-2 font-body text-sm text-text outline-none"
-        />
+      <label className="all">
+        Note, optional
+        <textarea name="note" rows={2} maxLength={200} defaultValue={initial?.note} placeholder="Two weeks, booked for the day I hit it" />
       </label>
-      <div className="mt-1 flex gap-3">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="flex-1 rounded-full border-[3px] border-border bg-surface py-2.5 font-display text-xs text-text"
-        >
-          CANCEL
-        </button>
-        <button
-          type="submit"
-          disabled={!valid}
-          className="flex-1 rounded-full border-[3px] border-border bg-purple py-2.5 font-display text-xs text-white shadow-[3px_3px_0_0_var(--color-border)] disabled:opacity-40"
-        >
-          {submitLabel}
-        </button>
-      </div>
+      <button className="btn solid">{submitLabel}</button>
+      <button type="button" className="btn" onClick={onCancel}>
+        Cancel
+      </button>
     </form>
   );
 }

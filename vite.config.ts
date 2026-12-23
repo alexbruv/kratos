@@ -1,5 +1,4 @@
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
 
@@ -23,7 +22,6 @@ export default defineConfig({
   },
   plugins: [
     react(),
-    tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
@@ -39,11 +37,10 @@ export default defineConfig({
         id: '/',
         name: 'Kratos',
         short_name: 'Kratos',
-        description: 'A dead-simple gym habit tracker. One tap a day.',
-        theme_color: '#D1352E',
-        background_color: '#FAF6EE',
+        description: 'Kettlebell sessions, meal prep and the streak that holds them together.',
+        theme_color: '#ffffff',
+        background_color: '#ffffff',
         display: 'standalone',
-        orientation: 'portrait',
         start_url: '/',
         icons: [
           {

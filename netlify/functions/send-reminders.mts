@@ -1,5 +1,6 @@
 import { getStore } from "@netlify/blobs";
 import webpush from "web-push";
+import { trainedDates } from "../../src/lib/planLog";
 import { localTimeAndDate, shouldSendPushReminder } from "../../src/lib/reminders";
 import { VAPID_PUBLIC_KEY } from "../../src/lib/push";
 import { getSubscriptions, saveSubscriptions } from "./lib/pushStore";
@@ -33,8 +34,9 @@ export default async () => {
   const stateStore = getStore(STATE_STORE);
   const state = (await stateStore.get(STATE_KEY, { type: "json" })) as {
     checkIns?: { date: string }[];
+    plan?: unknown;
   } | null;
-  const checkInDates = new Set((state?.checkIns ?? []).map((c) => c.date));
+  const checkInDates = trainedDates(state ?? {});
 
   const subscriptions = await getSubscriptions();
   if (subscriptions.length === 0) return new Response("no subscriptions", { status: 200 });
@@ -61,7 +63,7 @@ export default async () => {
     try {
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: sub.keys },
-        JSON.stringify({ title: "Kratos", body: "Log today's workout to keep your streak going." }),
+        JSON.stringify({ title: "Kratos", body: "No session logged yet today. One is enough to keep your streak going." }),
       );
       updated.push({ ...sub, lastSentDate: date });
       sent++;

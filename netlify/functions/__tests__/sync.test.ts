@@ -133,7 +133,7 @@ describe("sync function", () => {
     const res = await handler(
       req(`http://x/api/sync?deviceId=${DEVICE_ID}`, {
         method: "PUT",
-        headers: { "content-type": "application/json", "content-length": "999999" },
+        headers: { "content-type": "application/json", "content-length": "2000001" },
         body: JSON.stringify(VALID_STATE),
       }),
     );

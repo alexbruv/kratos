@@ -65,6 +65,22 @@ describe("send-reminders scheduled function", () => {
     expect(subs[0].lastSentDate).toBe("2026-09-09");
   });
 
+  it("does not send when a plan session is ticked today, and does once it is un-ticked", async () => {
+    vi.setSystemTime(new Date("2026-09-09T20:05:00Z"));
+    await upsertSubscription(SUB);
+    sendNotification.mockResolvedValue(undefined);
+    const store = new Map<string, unknown>();
+    stores.set(STATE_STORE, store);
+
+    store.set(STATE_KEY, { checkIns: [], plan: { "day-2026-09-09": { "done.2": [true, 1] } } });
+    await handler();
+    expect(sendNotification).not.toHaveBeenCalled();
+
+    store.set(STATE_KEY, { checkIns: [], plan: { "day-2026-09-09": { "done.2": [false, 2] } } });
+    await handler();
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+  });
+
   it("does not send when today is already checked in", async () => {
     vi.setSystemTime(new Date("2026-09-09T20:05:00Z"));
     setState([{ date: "2026-09-09" }]);

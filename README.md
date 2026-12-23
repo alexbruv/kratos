@@ -1,25 +1,40 @@
 # Kratos
 
-A dead-simple gym habit tracker. Open the app, tap one big button to mark today's workout done. Everything else — streaks, streak-freezes, milestones — wraps around that single action.
+A kettlebell and meal prep tracker built around one streak. Tick off four short sessions a day with a guided timer, log food, steps and weight, work through the Monday cook-up, and keep the streak alive.
 
-No workout logging, no sets/reps, no exercise library, no accounts. This build is intentionally single-user (see **Sync** below) — every device that opens it shares the same data automatically.
+This build is intentionally single-user (see **Sync** below): every device that opens it shares the same data automatically, with no accounts.
+
+## What's where
+
+- **Today**: the day's sessions with timers, the streak, food against targets, snacks, steps, weigh-in.
+- **Workouts**: all five sessions, how to do each exercise, and how the plan builds week by week.
+- **Meals**: the ten prepped meals, this week's menu, shopping list, cook-up checklist, recipes.
+- **Progress**: weight chart, totals, your targets, and a calendar of every day.
+- **Goals**: streak and extra-workout rewards, all editable.
+- **Settings** (top right): reminder, light/dark, backup, reset.
+
+The programme, menus and recipes are plain data in `src/lib/planData.ts`.
+
+### What counts for the streak
+
+A day counts once **one** plan session is ticked, or it's marked "Did a different workout". Each week has two free gimme days, and training five days banks a freeze (two at most). Extra workouts are anything on top of the plan and only count towards bonus rewards.
 
 ## Stack
 
-React + TypeScript + Vite, Tailwind CSS, `date-fns`, `vite-plugin-pwa`.
+React + TypeScript + Vite, plain CSS (`src/index.css`), `date-fns`, `vite-plugin-pwa`.
 
 State is local component state + `localStorage` via a custom hook (`src/lib/useAppState.ts`) — this stays the source of truth and is what makes the app work fully offline. On top of that, `src/lib/sync.ts` backs the same state up to [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/) through a Netlify Function (`netlify/functions/sync.mts`), so you can check in from your phone at the gym and see it reflected on your PC later, or the other way around.
 
 ### How sync works
 
 - There's no login and this is built for one person, so every device reads/writes the *same* fixed blob (the id is a constant in `src/lib/sync.ts`) — open the app on a new device and it's already synced, no pairing step.
-- Whenever online, local state is pushed (debounced) and pulled + merged on load. The merge never loses data: check-ins union by date; a reward you edited or deleted anywhere wins over a stale copy elsewhere (each edit is timestamped, and deletions are permanent tombstones so a sync can't resurrect something you removed).
-- Since it's a single fixed id rather than a per-user secret, treat the deployed URL itself as the access boundary — anyone who can reach `/api/sync` on your deployment can read or overwrite your data. Fine for a private/personal deployment; don't make this build public without adding real auth.
+- Whenever online, every sync pulls, merges, then pushes: on open, when the app comes back to the front, and shortly after each change. If the pull fails nothing is pushed, so a stale device can't overwrite a newer one. The merge never loses data: everything logged against the plan carries a per-field timestamp and the newest change to each field wins (`src/lib/planLog.ts`); older check-ins union by date; a reward you edited or deleted anywhere wins over a stale copy elsewhere (each edit is timestamped, and deletions are permanent tombstones so a sync can't resurrect something you removed).
+- Since it's a single fixed id rather than a per-user secret, treat the deployed URL itself as the access boundary — anyone who can reach `/api/sync` on your deployment can read or overwrite your data, which includes weight and food logs. Fine for a private/personal deployment; don't make this build public without adding real auth.
 - Sync is a convenience layer on top of localStorage, not a replacement for backups — Export/Import in Settings remains the belt-and-suspenders option (e.g. before clearing all site data on every device at once).
 
 ## Push notifications
 
-Settings has an opt-in evening reminder: if today's workout isn't logged by a time you choose, you get a push notification — one that arrives even if Kratos is fully closed, not just backgrounded. That requires a real always-on sender, since there's no way for a closed tab to check the clock itself:
+Settings has an opt-in evening reminder: if no session is logged by a time you choose, you get a push notification — one that arrives even if Kratos is fully closed, not just backgrounded. That requires a real always-on sender, since there's no way for a closed tab to check the clock itself:
 
 - `src/sw.ts` is a custom service worker (Vite's `injectManifest` PWA strategy, replacing the previous auto-generated one) with a `push` event listener that shows the notification, and a `notificationclick` listener that focuses or opens the app.
 - Enabling reminders in Settings subscribes the device via the browser's Push API and registers the subscription with `netlify/functions/push-subscribe.mts` (Netlify Blobs, store `kratos-push-subscriptions`) — along with the device's IANA time zone and chosen reminder time. Turning reminders off unsubscribes both locally and server-side (`push-unsubscribe.mts`).

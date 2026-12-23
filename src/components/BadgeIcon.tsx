@@ -1,121 +1,19 @@
-type BadgeKey = "spark" | "flag" | "star" | "triangle" | "diamond" | "sun" | "bolt" | "crown";
-
-const COLOR_VAR = "var(--color-purple)";
-const INK_VAR = "var(--color-border)";
-
-function Spark() {
-  return (
-    <path
-      d="M50 8 L61 39 L92 50 L61 61 L50 92 L39 61 L8 50 L39 39 Z"
-      fill={COLOR_VAR}
-      stroke={INK_VAR}
-      strokeWidth="5"
-      strokeLinejoin="round"
-    />
-  );
-}
-function Flag() {
-  return (
-    <g stroke={INK_VAR} strokeWidth="5" strokeLinejoin="round">
-      <line x1="28" y1="12" x2="28" y2="90" strokeLinecap="round" />
-      <path d="M28 16 L82 26 L60 40 L82 54 L28 62 Z" fill={COLOR_VAR} />
-    </g>
-  );
-}
-function Star() {
-  return (
-    <path
-      d="M50 6 L61 38 L95 38 L67 58 L78 90 L50 70 L22 90 L33 58 L5 38 L39 38 Z"
-      fill={COLOR_VAR}
-      stroke={INK_VAR}
-      strokeWidth="5"
-      strokeLinejoin="round"
-    />
-  );
-}
-function TriangleStack() {
-  return (
-    <g stroke={INK_VAR} strokeWidth="5" strokeLinejoin="round">
-      <path d="M50 8 L78 56 L22 56 Z" fill={COLOR_VAR} />
-      <path d="M50 40 L90 92 L10 92 Z" fill={COLOR_VAR} opacity="0.55" />
-    </g>
-  );
-}
-function Diamond() {
-  return (
-    <path
-      d="M50 6 L94 50 L50 94 L6 50 Z"
-      fill={COLOR_VAR}
-      stroke={INK_VAR}
-      strokeWidth="5"
-      strokeLinejoin="round"
-    />
-  );
-}
-function Sun() {
-  return (
-    <g stroke={INK_VAR} strokeWidth="5" strokeLinejoin="round">
-      <circle cx="50" cy="50" r="24" fill={COLOR_VAR} />
-      {Array.from({ length: 8 }, (_, i) => {
-        const angle = (i * Math.PI) / 4;
-        const x1 = 50 + Math.cos(angle) * 32;
-        const y1 = 50 + Math.sin(angle) * 32;
-        const x2 = 50 + Math.cos(angle) * 46;
-        const y2 = 50 + Math.sin(angle) * 46;
-        return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} strokeLinecap="round" />;
-      })}
-    </g>
-  );
-}
-function Bolt() {
-  return (
-    <path
-      d="M58 4 L20 56 L46 56 L38 96 L82 42 L54 42 Z"
-      fill={COLOR_VAR}
-      stroke={INK_VAR}
-      strokeWidth="5"
-      strokeLinejoin="round"
-    />
-  );
-}
-function Crown() {
-  return (
-    <g stroke={INK_VAR} strokeWidth="5" strokeLinejoin="round">
-      <path d="M12 40 L32 58 L50 24 L68 58 L88 40 L82 82 L18 82 Z" fill={COLOR_VAR} />
-    </g>
-  );
-}
-
-const ICONS: Record<BadgeKey, () => React.JSX.Element> = {
-  spark: Spark,
-  flag: Flag,
-  star: Star,
-  triangle: TriangleStack,
-  diamond: Diamond,
-  sun: Sun,
-  bolt: Bolt,
-  crown: Crown,
+/** Goal badges in the plan's flat, solid shapes. Colour comes from the badge around them. */
+const PATHS: Record<string, string> = {
+  spark: "M50 4 62 38 96 50 62 62 50 96 38 62 4 50 38 38z",
+  flag: "M22 6h10v6l56 14-24 16 24 16-56 14v22H22z",
+  star: "M50 5 62 38h34L69 59l10 34-29-20-29 20 10-34L4 38h34z",
+  triangle: "M50 6 96 92H4z",
+  diamond: "M50 4 96 50 50 96 4 50z",
+  sun: "M50 0 60 21 81 10 79 34 100 50 79 66 81 90 60 79 50 100 40 79 19 90 21 66 0 50 21 34 19 10 40 21z",
+  bolt: "M60 2 16 56h28l-8 42 48-56H54z",
+  crown: "M6 28 28 50 50 14 72 50 94 28 86 86H14z",
 };
 
-export function BadgeIcon({
-  icon,
-  size = 64,
-  className = "",
-}: {
-  icon?: string;
-  size?: number;
-  className?: string;
-}) {
-  const Icon = (icon && ICONS[icon as BadgeKey]) || Star;
+export function BadgeIcon({ icon }: { icon?: string }) {
   return (
-    <svg
-      viewBox="0 0 100 100"
-      width={size}
-      height={size}
-      className={className}
-      aria-hidden="true"
-    >
-      <Icon />
+    <svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+      <path d={PATHS[icon ?? "star"] ?? PATHS.star} />
     </svg>
   );
 }

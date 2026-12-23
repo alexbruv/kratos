@@ -1,7 +1,8 @@
 import { getStore } from "@netlify/blobs";
 
 const STORE_NAME = "kratos-state";
-const MAX_BODY_BYTES = 200_000; // generous for years of check-ins + a long rewards ladder
+// A fully logged day is roughly 0.5 KB, so this is about a decade of daily use.
+const MAX_BODY_BYTES = 2_000_000;
 
 const DEVICE_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/;
 
@@ -47,18 +48,20 @@ function isValidMilestone(m: unknown): boolean {
  * Minimal shape check — this is an unauthenticated endpoint (no accounts by design), so we don't
  * trust the body beyond "does this look like the AppState this app actually writes." Only
  * checkIns and milestones are required, since older stored payloads (and this validator, applied
- * only to new writes) predate extraWorkouts — the client normalizes a missing field to [] itself.
+ * only to new writes) predate extraWorkouts and plan — the client normalizes a missing field to [] itself.
  */
 function isValidAppState(
   body: unknown,
 ): body is { checkIns: unknown[]; extraWorkouts?: unknown[]; milestones: unknown[] } {
   if (typeof body !== "object" || body === null) return false;
-  const b = body as { checkIns?: unknown; extraWorkouts?: unknown; milestones?: unknown };
+  const b = body as { checkIns?: unknown; extraWorkouts?: unknown; milestones?: unknown; plan?: unknown };
   return (
     Array.isArray(b.checkIns) &&
     b.checkIns.every(isValidCheckIn) &&
     (b.extraWorkouts === undefined ||
       (Array.isArray(b.extraWorkouts) && b.extraWorkouts.every(isValidExtraWorkout))) &&
+    (b.plan === undefined ||
+      (typeof b.plan === "object" && b.plan !== null && !Array.isArray(b.plan))) &&
     Array.isArray(b.milestones) &&
     b.milestones.every(isValidMilestone)
   );

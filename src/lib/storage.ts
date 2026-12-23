@@ -1,14 +1,17 @@
 import type { AppState } from "./types";
 import { STATE_STORAGE_KEY } from "./types";
 import { seedBuiltinMilestones } from "./milestones";
+import { normalizePlan } from "./planLog";
 import { DEFAULT_REMINDER_TIME } from "./reminders";
 
 export function createInitialState(): AppState {
   return {
     checkIns: [],
     extraWorkouts: [],
+    deletedExtraWorkoutIds: [],
     milestones: seedBuiltinMilestones(),
     deletedMilestoneIds: [],
+    plan: {},
     freezeBank: 0,
     freezeUsedDates: [],
     gimmeUsedDates: [],
@@ -39,6 +42,8 @@ export function loadState(): AppState {
       ...parsed,
       milestones: [...existing, ...missingBuiltins],
       deletedMilestoneIds: parsed.deletedMilestoneIds ?? [],
+      deletedExtraWorkoutIds: parsed.deletedExtraWorkoutIds ?? [],
+      plan: normalizePlan(parsed.plan),
     };
   } catch {
     return createInitialState();

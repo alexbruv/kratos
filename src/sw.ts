@@ -26,7 +26,7 @@ self.addEventListener("push", (event: PushEvent) => {
 
   event.waitUntil(
     self.registration.showNotification(payload.title ?? "Kratos", {
-      body: payload.body ?? "Log today's workout to keep your streak going.",
+      body: payload.body ?? "No session logged yet today. One is enough to keep your streak going.",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
       tag: "kratos-daily-reminder",

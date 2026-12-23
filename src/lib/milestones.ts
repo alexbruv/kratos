@@ -52,3 +52,10 @@ export function findNewlyUnlocked(
 export function generateId(): string {
   return `id-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
+
+/** Built-in labels are stored in capitals; show them in the app's sentence case. Your own titles
+ * are left exactly as typed. */
+export function milestoneTitle(m: Pick<Milestone, "label" | "source">): string {
+  if (m.source !== "builtin" || m.label !== m.label.toUpperCase()) return m.label;
+  return m.label.charAt(0) + m.label.slice(1).toLowerCase();
+}

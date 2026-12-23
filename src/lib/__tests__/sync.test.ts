@@ -6,6 +6,8 @@ function state(overrides: Partial<AppState> = {}): AppState {
   return {
     checkIns: [],
     extraWorkouts: [],
+    deletedExtraWorkoutIds: [],
+    plan: {},
     milestones: [],
     deletedMilestoneIds: [],
     freezeBank: 0,
@@ -250,5 +252,31 @@ describe("fetchRemoteState", () => {
     // The actual regression this guards: merging must not throw on the missing field.
     const local = state({ extraWorkouts: [{ id: "a", date: "2026-08-02" }] });
     expect(() => mergeStates(local, remote as AppState)).not.toThrow();
+  });
+
+  it("tells an empty store (safe to push) apart from an unreadable one (never push)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    expect(await fetchRemoteState()).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("oops", { status: 502 })));
+    expect(await fetchRemoteState()).toBeUndefined();
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
+    expect(await fetchRemoteState()).toBeUndefined();
+  });
+});
+
+describe("syncing the plan", () => {
+  it("keeps same-day changes made on two devices", () => {
+    const phone = state({ plan: { "day-2026-12-23": { "done.0": [true, 100] } } });
+    const pc = state({ plan: { "day-2026-12-23": { "food.l": [true, 200] } } });
+    expect(mergeStates(phone, pc).plan["day-2026-12-23"]).toEqual({ "done.0": [true, 100], "food.l": [true, 200] });
+    expect(statesEqual(mergeStates(phone, pc), mergeStates(pc, phone))).toBe(true);
+    expect(statesEqual(phone, pc)).toBe(false);
+  });
+
+  it("does not bring back an extra workout that was removed on this device", () => {
+    const local = state({ deletedExtraWorkoutIds: ["a"] });
+    const remote = state({ extraWorkouts: [{ id: "a", date: "2026-12-23" }] });
+    expect(mergeStates(local, remote).extraWorkouts).toEqual([]);
+    expect(mergeStates(remote, local).extraWorkouts).toEqual([]);
   });
 });

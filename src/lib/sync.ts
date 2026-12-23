@@ -1,4 +1,5 @@
 import { milestoneMetric, sortMilestones } from "./milestones";
+import { mergePlans, normalizePlan, plansEqual } from "./planLog";
 import type { AppState, ExtraWorkout, Milestone } from "./types";
 
 const SYNC_ENDPOINT = "/api/sync";
@@ -16,6 +17,8 @@ function normalizeRemoteState(data: Partial<AppState>): AppState {
   return {
     checkIns: data.checkIns ?? [],
     extraWorkouts: data.extraWorkouts ?? [],
+    deletedExtraWorkoutIds: data.deletedExtraWorkoutIds ?? [],
+    plan: normalizePlan(data.plan),
     milestones: data.milestones ?? [],
     deletedMilestoneIds: data.deletedMilestoneIds ?? [],
     freezeBank: data.freezeBank ?? 0,
@@ -26,14 +29,20 @@ function normalizeRemoteState(data: Partial<AppState>): AppState {
   };
 }
 
-export async function fetchRemoteState(): Promise<AppState | null> {
+/**
+ * `null` means the server answered that nothing is stored yet; `undefined` means it couldn't be
+ * read. The caller must not push after `undefined` — that would overwrite another device's
+ * changes with a copy that never saw them.
+ */
+export async function fetchRemoteState(): Promise<AppState | null | undefined> {
   try {
     const res = await fetch(`${SYNC_ENDPOINT}?deviceId=${SYNC_ID}`);
-    if (!res.ok) return null;
-    if (!res.headers.get("content-type")?.includes("application/json")) return null;
+    if (res.status === 404) return null;
+    if (!res.ok) return undefined;
+    if (!res.headers.get("content-type")?.includes("application/json")) return undefined;
     return normalizeRemoteState((await res.json()) as Partial<AppState>);
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -74,8 +83,8 @@ function sortExtraWorkouts(entries: ExtraWorkout[]): ExtraWorkout[] {
 
 /**
  * Union of two states' check-ins, extra workouts, and milestones — never discards data from
- * either side, except for milestones either side has explicitly deleted (deletion is permanent
- * and always wins). Freeze fields aren't merged since they're always re-derived from check-ins;
+ * either side, except for entries either side has explicitly deleted (deletion is permanent
+ * and always wins). Plan fields merge one by one, newest change first (see planLog.ts). Freeze fields aren't merged since they're always re-derived from check-ins;
  * theme is a per-device preference and stays local's.
  */
 export function mergeStates(local: AppState, remote: AppState): AppState {
@@ -86,6 +95,10 @@ export function mergeStates(local: AppState, remote: AppState): AppState {
   // rather than deduping by date the way check-ins do.
   const extraWorkoutsById = new Map<string, ExtraWorkout>();
   for (const w of [...local.extraWorkouts, ...remote.extraWorkouts]) extraWorkoutsById.set(w.id, w);
+  const deletedExtraWorkoutIds = [
+    ...new Set([...local.deletedExtraWorkoutIds, ...remote.deletedExtraWorkoutIds]),
+  ];
+  for (const id of deletedExtraWorkoutIds) extraWorkoutsById.delete(id);
   const extraWorkouts = sortExtraWorkouts([...extraWorkoutsById.values()]);
 
   const deletedMilestoneIds = [
@@ -104,6 +117,8 @@ export function mergeStates(local: AppState, remote: AppState): AppState {
     ...local,
     checkIns,
     extraWorkouts,
+    deletedExtraWorkoutIds,
+    plan: mergePlans(local.plan, remote.plan),
     milestones: sortMilestones([...byId.values()].filter((m) => !deletedSet.has(m.id))),
     deletedMilestoneIds,
   };
@@ -118,6 +133,12 @@ export function statesEqual(a: AppState, b: AppState): boolean {
   const aExtra = [...a.extraWorkouts.map((w) => w.id)].sort();
   const bExtra = [...b.extraWorkouts.map((w) => w.id)].sort();
   if (JSON.stringify(aExtra) !== JSON.stringify(bExtra)) return false;
+
+  const aGone = [...a.deletedExtraWorkoutIds].sort();
+  const bGone = [...b.deletedExtraWorkoutIds].sort();
+  if (JSON.stringify(aGone) !== JSON.stringify(bGone)) return false;
+
+  if (!plansEqual(a.plan, b.plan)) return false;
 
   const aDeleted = [...a.deletedMilestoneIds].sort();
   const bDeleted = [...b.deletedMilestoneIds].sort();
