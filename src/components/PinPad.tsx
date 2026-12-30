@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { SessionId } from "../lib/planData";
+import type { ShapeId } from "../lib/planData";
 import { Shape } from "./Shape";
 
 const LENGTH = 4;
-const SLOTS: SessionId[] = ["A", "B", "D", "E"];
+const SLOTS: ShapeId[] = ["A", "B", "D", "E"];
 
 /** On-screen keypad that also takes typing. Submits by itself on the fourth digit. */
 export function PinPad({

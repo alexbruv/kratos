@@ -1,8 +1,20 @@
 import { addDaysStr, daysBetween, mondayIndexOfWeek, mondayOfWeek } from "./dates";
-import { MEALS, SESSIONS, SHOPPING, SNACKS, WEEK_PLAN } from "./planData";
-import type { SessionId } from "./planData";
+import {
+  AWAY_VERSION,
+  MEALS,
+  OLD_SLOTS,
+  OLD_WEEK_PLAN,
+  SESSIONS,
+  SHOPPING,
+  SLOTS,
+  SNACKS,
+  TEN_MINUTE_PLAN_FROM,
+  WEEK_PLAN,
+} from "./planData";
+import type { HomeSessionId, OldSessionId, SessionId } from "./planData";
 import {
   dayDoc,
+  isSessionDone,
   loggedDates,
   planNumber,
   planValue,
@@ -42,8 +54,64 @@ export function planWeek(start: string, date: string): number {
   return Math.max(1, Math.floor(daysBetween(start, date) / 7) + 1);
 }
 
-export function sessionsForDate(date: string): readonly SessionId[] {
-  return WEEK_PLAN[mondayIndexOfWeek(date)];
+const usesOldPlan = (date: string) => date < TEN_MINUTE_PLAN_FROM;
+
+/** The sessions as planned, before swapping any for the no-kettlebell version. */
+function plannedSessions(date: string): readonly (HomeSessionId | OldSessionId)[] {
+  return (usesOldPlan(date) ? OLD_WEEK_PLAN : WEEK_PLAN)[mondayIndexOfWeek(date)];
+}
+
+const awayField = (slot: number) => `away.${slot}`;
+
+const isAway = (log: PlanLog, date: string, slot: number) =>
+  planValue(log, dayDoc(date), awayField(slot)) === true;
+
+export function sessionsForDate(log: PlanLog, date: string): readonly SessionId[] {
+  return plannedSessions(date).map((id, slot) =>
+    id in AWAY_VERSION && isAway(log, date, slot) ? AWAY_VERSION[id as HomeSessionId] : id,
+  );
+}
+
+export function canGoAway(date: string): boolean {
+  return !usesOldPlan(date) && plannedSessions(date).length > 0;
+}
+
+/** Slots still to do. Once a session is ticked, its version is history and shouldn't change. */
+function openSlots(log: PlanLog, date: string): number[] {
+  return plannedSessions(date)
+    .map((_, slot) => slot)
+    .filter((slot) => !isSessionDone(log, date, slot));
+}
+
+/** Is the day set to no-kettlebell? Goes by what's left to do, or by the whole day once it's done. */
+export function isAwayDay(log: PlanLog, date: string): boolean {
+  const open = openSlots(log, date);
+  const slots = open.length ? open : plannedSessions(date).map((_, slot) => slot);
+  return slots.length > 0 && slots.every((slot) => isAway(log, date, slot));
+}
+
+/** Fields that switch the rest of the day over, leaving finished sessions as they were done. */
+export function awayFields(log: PlanLog, date: string, away: boolean): Record<string, boolean> {
+  return Object.fromEntries(openSlots(log, date).map((slot) => [awayField(slot), away]));
+}
+
+export function slotName(date: string, slot: number): string {
+  return (usesOldPlan(date) ? OLD_SLOTS : SLOTS)[slot];
+}
+
+/** Saturday's later sessions are a bonus; everything else is the main plan. */
+export function isOptionalSession(date: string, slot: number): boolean {
+  return mondayIndexOfWeek(date) === 5 && slot >= (usesOldPlan(date) ? 2 : 1);
+}
+
+export function mainSessionCount(date: string): number {
+  return plannedSessions(date).filter((_, slot) => !isOptionalSession(date, slot)).length;
+}
+
+/** 1 to 4, how much of the day's plan was done. 4 is all of it, whether that was two or four. */
+export function dayLevel(date: string, count: number): number {
+  const planned = plannedSessions(date).length || 1;
+  return Math.min(4, Math.max(1, Math.round((4 * count) / planned)));
 }
 
 /* ---------- sessions ---------- */
@@ -52,15 +120,26 @@ export const swingReps = (week: number) => (week < 3 || week === 9 ? 12 : week <
 export const swingMinutes = (week: number) => (week === 5 || week === 6 ? 6 : 5);
 
 export function describeSession(id: SessionId, week: number): string {
+  const { amrap, moves } = SESSIONS[id];
   switch (id) {
+    case "swing":
+      return `${swingReps(week)} two-hand swings at the top of every minute for ${swingMinutes(week)} minutes, then carries, halos and dead bugs`;
+    case "swingAway":
+      return `40 s on, 20 s off, 3 times through: ${moves!.join(", ").toLowerCase()}`;
+    case "full":
+    case "fullAway":
+      return `30 s on, 30 s off, 3 times through: ${moves!.join(", ").toLowerCase()}`;
     case "A":
       return `${swingReps(week)} two-hand swings at the top of every minute, for ${swingMinutes(week)} minutes`;
     case "D":
       return "3 rounds: carry or march 30 s each side, 5 halos each way, 6 dead bugs each side";
     case "E":
       return "30 s on, 30 s off for 5 rounds, alternating swings and goblet squat to press";
+    case "B":
+    case "C":
+      return `As many rounds as you can in 5 minutes: ${amrap!.join(", ")}`;
     default:
-      return `As many rounds as you can in 5 minutes: ${SESSIONS[id].amrap!.join(", ")}`;
+      return `Two 4-minute blocks, as many rounds as you can: ${amrap!.join(", ")}`;
   }
 }
 
@@ -68,47 +147,100 @@ export interface Segment {
   seconds: number;
   name: string;
   detail?: string;
-  list?: readonly string[]; // one round, for the "as many rounds as possible" block
+  list?: readonly string[]; // one round, for an "as many rounds as possible" block
+}
+
+const BELL_WARM_UP = "5 halos each way, then 5 hip hinges with no weight";
+const LONG_BELL_WARM_UP = "5 halos each way, 10 hip hinges with no weight, then 5 slow squats";
+const AWAY_WARM_UP = "10 arm circles each way, 10 hip hinges, then 5 slow squats";
+
+function swingMinutesSegments(week: number): Segment[] {
+  const minutes = swingMinutes(week);
+  return Array.from({ length: minutes }, (_, i) => ({
+    seconds: 60,
+    name: `${swingReps(week)} swings`,
+    detail: `Then rest until the next minute. Minute ${i + 1} of ${minutes}`,
+  }));
+}
+
+function coreSegments([carry, halo, bug]: readonly [number, number, number], where: string): Segment[] {
+  return [
+    { seconds: carry, name: "Carry, left hand", detail: "Walk or march. Stay tall, shoulders level" },
+    { seconds: carry, name: "Carry, right hand", detail: "Walk or march. Stay tall, shoulders level" },
+    { seconds: halo, name: "Halos", detail: "Change direction halfway, bell close to your head" },
+    { seconds: bug, name: "Dead bugs", detail: `Switch sides each rep, lower back pressed flat.${where}` },
+  ];
+}
+
+/** Work and rest in turn, going round `moves` until `count` work periods are done. */
+function intervalSegments(moves: readonly string[], count: number, work: number, rest: number): Segment[] {
+  return Array.from({ length: count }, (_, i) => [
+    { seconds: work, name: moves[i % moves.length], detail: `Round ${i + 1} of ${count}` },
+    {
+      seconds: rest,
+      name: "Rest",
+      detail:
+        i < count - 1
+          ? `Next: ${moves[(i + 1) % moves.length].toLowerCase()}`
+          : "Last rest, you are done after this",
+    },
+  ]).flat();
 }
 
 export function sessionSegments(id: SessionId, week: number): Segment[] {
-  const out: Segment[] = [
-    { seconds: 30, name: "Warm up", detail: "5 halos each way, then 5 hip hinges with no weight" },
-  ];
-  if (id === "A") {
-    const minutes = swingMinutes(week);
-    for (let i = 1; i <= minutes; i++) {
-      out.push({
-        seconds: 60,
-        name: `${swingReps(week)} swings`,
-        detail: `Then rest until the next minute. Minute ${i} of ${minutes}`,
-      });
-    }
-  } else if (id === "D") {
-    for (let i = 1; i <= 3; i++) {
-      out.push(
-        { seconds: 30, name: "Carry, left hand", detail: "Walk or march. Stay tall, shoulders level" },
-        { seconds: 30, name: "Carry, right hand", detail: "Walk or march. Stay tall, shoulders level" },
-        { seconds: 20, name: "Halos", detail: "5 each way, bell close to your head" },
-        { seconds: 35, name: "Dead bugs", detail: `6 each side, lower back pressed flat. Round ${i} of 3` },
-      );
-    }
-  } else if (id === "E") {
-    const names = ["Two-hand swings", "Goblet squat to press"];
-    for (let i = 0; i < 5; i++) {
-      out.push(
-        { seconds: 30, name: names[i % 2], detail: `Round ${i + 1} of 5` },
+  const { amrap, moves } = SESSIONS[id];
+  switch (id) {
+    // The current plan: a minute to warm up and nine of work, ten in all.
+    case "swing":
+      return [
+        { seconds: 60, name: "Warm up", detail: LONG_BELL_WARM_UP },
+        ...swingMinutesSegments(week),
+        // Whatever the swings leave of the ten minutes: two short rounds, or one longer one.
+        ...(swingMinutes(week) === 5
+          ? [...coreSegments([30, 20, 40], " Round 1 of 2"), ...coreSegments([30, 20, 40], " Round 2 of 2")]
+          : coreSegments([45, 30, 60], "")),
+      ];
+    case "swingAway":
+      return [{ seconds: 60, name: "Warm up", detail: AWAY_WARM_UP }, ...intervalSegments(moves!, 9, 40, 20)];
+    case "full":
+      return [{ seconds: 60, name: "Warm up", detail: LONG_BELL_WARM_UP }, ...intervalSegments(moves!, 9, 30, 30)];
+    case "fullAway":
+      return [{ seconds: 60, name: "Warm up", detail: AWAY_WARM_UP }, ...intervalSegments(moves!, 9, 30, 30)];
+    case "legs":
+    case "upper":
+    case "legsAway":
+    case "upperAway":
+      return [
         {
-          seconds: 30,
-          name: "Rest",
-          detail: i < 4 ? `Next: ${names[(i + 1) % 2].toLowerCase()}` : "Last rest, you are done after this",
+          seconds: 60,
+          name: "Warm up",
+          detail: id === "legs" || id === "upper" ? LONG_BELL_WARM_UP : AWAY_WARM_UP,
         },
-      );
-    }
-  } else {
-    out.push({ seconds: 300, name: "Keep moving", list: SESSIONS[id].amrap });
+        { seconds: 240, name: "Block 1 of 2", list: amrap },
+        { seconds: 60, name: "Rest", detail: "Shake it out and get your breath back" },
+        { seconds: 240, name: "Block 2 of 2", list: amrap },
+      ];
+
+    // The first plan's 5-minute sessions, for reopening days before the switch.
+    case "A":
+      return [{ seconds: 30, name: "Warm up", detail: BELL_WARM_UP }, ...swingMinutesSegments(week)];
+    case "D":
+      return [
+        { seconds: 30, name: "Warm up", detail: BELL_WARM_UP },
+        ...[1, 2, 3].flatMap((round) => coreSegments([30, 20, 35], ` Round ${round} of 3`)),
+      ];
+    case "E":
+      return [
+        { seconds: 30, name: "Warm up", detail: BELL_WARM_UP },
+        ...intervalSegments(["Two-hand swings", "Goblet squat to press"], 5, 30, 30),
+      ];
+    case "B":
+    case "C":
+      return [
+        { seconds: 30, name: "Warm up", detail: BELL_WARM_UP },
+        { seconds: 300, name: "Keep moving", list: amrap },
+      ];
   }
-  return out;
 }
 
 /** Which segment `elapsed` seconds lands in, and how far into it. Past the end: index === length. */
@@ -255,11 +387,3 @@ export function weightAdvice(log: PlanLog, today: string): string {
 export function bestRounds(log: PlanLog, session: SessionId): number {
   return Math.max(0, ...loggedDates(log).map((d) => planNumber(log, dayDoc(d), `rounds.${session}`)));
 }
-
-/** Saturday's last two sessions are a bonus; everything else is the main plan. */
-export function isOptionalSession(date: string, slot: number): boolean {
-  return mondayIndexOfWeek(date) === 5 && slot > 1;
-}
-
-/** Main sessions in a week of the plan, leaving out the optional ones. */
-export const SESSIONS_PER_WEEK = WEEK_PLAN.reduce((sum, day, i) => sum + (i === 5 ? 2 : day.length), 0);

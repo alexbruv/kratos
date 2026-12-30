@@ -8,17 +8,22 @@ import { mondayIndexOfWeek, mondayOfWeek, weekDates } from "../lib/dates";
 import { formatDay, formatNumber, LONG_DAY, plural } from "../lib/format";
 import { generateId, milestoneTitle, nextMilestone } from "../lib/milestones";
 import {
+  awayFields,
+  canGoAway,
   describeSession,
   extraFoods,
   foodTotals,
+  isAwayDay,
   isMealEaten,
   isOptionalSession,
+  mainSessionCount,
   planSettings,
   planWeek,
   sessionsForDate,
+  slotName,
   snackField,
 } from "../lib/plan";
-import { MEALS, MENUS, SESSIONS, SLOTS, SNACKS } from "../lib/planData";
+import { MEALS, MENUS, SESSIONS, SNACKS } from "../lib/planData";
 import { dayDoc, isOtherWorkout, isSessionDone, planNumber, prepDoc, sessionCount } from "../lib/planLog";
 import { quoteForDate } from "../lib/quotes";
 import { PERFECT_WEEK_CHECKINS_REQUIRED } from "../lib/types";
@@ -44,11 +49,11 @@ export function Today({
   const { plan: log, today, updatePlan } = app;
   const settings = planSettings(log, today);
   const week = planWeek(settings.start, day);
-  const weekday = mondayIndexOfWeek(day);
-  const sessions = sessionsForDate(day);
+  const sessions = sessionsForDate(log, day);
   const done = sessionCount(log, day);
   const doc = dayDoc(day);
   const ahead = day > today;
+  const away = isAwayDay(log, day);
 
   const heading = !sessions.length
     ? "Rest day"
@@ -56,11 +61,11 @@ export function Today({
       ? "All sessions done"
       : day !== today
         ? formatDay(day, LONG_DAY)
-        : weekday === 5 && done >= 2
-          ? "Main sessions done"
+        : done >= mainSessionCount(day)
+          ? "Main session done"
           : done
             ? `${sessions.length - done} to go today`
-            : "Four short sessions today";
+            : "Two ten-minute sessions today";
 
   return (
     <>
@@ -76,16 +81,33 @@ export function Today({
 
       <WeekStrip day={day} log={log} dayState={app.dayState} onPick={onPickDay} />
 
-      <div className="tiles">
+      {canGoAway(day) && (
+        <div className="kit" role="group" aria-label="Where you are training">
+          {[false, true].map((option) => (
+            <button
+              key={String(option)}
+              type="button"
+              aria-pressed={away === option}
+              // Nothing left to swap once every session is ticked.
+              disabled={done >= sessions.length}
+              onClick={() => updatePlan(doc, awayFields(log, day, option))}
+            >
+              {option ? "No kettlebell" : "Kettlebell"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className={`tiles${sessions.length === 2 ? " pair" : ""}`}>
         {sessions.map((id, slot) => {
           const on = isSessionDone(log, day, slot);
           return (
-            <article key={slot} className={`tile ${id}${on ? " done" : ""}`}>
+            <article key={slot} className={`tile ${SESSIONS[id].shape}${on ? " done" : ""}`}>
               <span className="sh">
-                <Shape id={id} />
+                <Shape id={SESSIONS[id].shape} />
               </span>
               <span className="s">
-                {SLOTS[slot]}
+                {slotName(day, slot)}
                 {isOptionalSession(day, slot) && ", optional"}
               </span>
               <h3>{SESSIONS[id].n}</h3>

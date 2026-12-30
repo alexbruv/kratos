@@ -127,7 +127,10 @@ nav a[aria-current] { background: var(--ink); color: var(--bg); }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
 @media (min-width: 560px) and (max-width: 1050px) { .tiles { grid-template-columns: 1fr 1fr; } }
-.tiles.wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); margin-top: 22px; }
+.tiles.pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.kit { display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; border: 2px solid var(--ink); border-radius: 99px; background: var(--bg); width: fit-content; }
+.kit button { border: 0; background: none; border-radius: 99px; min-height: 44px; padding: 6px 20px; font-weight: 600; }
+.kit button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .tile {
   --c: var(--red); --on: #fff;
   position: relative; overflow: hidden; border-radius: 22px; border: 3px solid var(--c); background: var(--bg);

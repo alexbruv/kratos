@@ -1,6 +1,6 @@
 import { mondayIndexOfWeek, weekDates } from "../lib/dates";
 import { DAY_NAMES, formatDay, LONG_DAY } from "../lib/format";
-import { WEEK_PLAN } from "../lib/planData";
+import { sessionsForDate } from "../lib/plan";
 import { isSessionDone, sessionCount } from "../lib/planLog";
 import type { PlanLog } from "../lib/planLog";
 import type { DayState } from "../lib/streak";
@@ -44,7 +44,7 @@ export function WeekStrip({
               {pill ? (
                 <i className={pill} />
               ) : (
-                WEEK_PLAN[i].map((_, slot) => <i key={slot} className={isSessionDone(log, date, slot) ? "on" : undefined} />)
+                sessionsForDate(log, date).map((_, slot) => <i key={slot} className={isSessionDone(log, date, slot) ? "on" : undefined} />)
               )}
             </span>
           </button>

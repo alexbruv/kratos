@@ -4,13 +4,21 @@
  * shopping items and cook-up steps are logged by position, so replace an item with `null`
  * rather than deleting it if you want earlier weeks' ticks to keep lining up.
  */
-export type SessionId = "A" | "B" | "C" | "D" | "E";
+export type ShapeId = "A" | "B" | "C" | "D" | "E";
+
+export type HomeSessionId = "swing" | "legs" | "upper" | "full";
+export type AwaySessionId = "swingAway" | "legsAway" | "upperAway" | "fullAway";
+/** The first version of the plan: four 5-minute sessions a day. Only for days before the switch. */
+export type OldSessionId = "A" | "B" | "C" | "D" | "E";
+export type SessionId = HomeSessionId | AwaySessionId | OldSessionId;
 
 export interface Session {
   n: string; // name
   f: string; // focus
+  shape: ShapeId; // shape and colour on screen
   ex: readonly string[]; // keys into EXERCISES
   amrap?: readonly string[]; // one round, for "as many rounds as possible" sessions
+  moves?: readonly string[]; // for sessions that alternate work and rest
 }
 
 /** Name, steps, focus cue, common mistake, and optionally how to scale it. */
@@ -24,10 +32,31 @@ export type Exercise = readonly [
 
 export type ProgressionStep = readonly [from: number, to: number, title: string, detail: string];
 
-export const SLOTS = ["Morning", "Late morning", "Afternoon", "Evening"] as const;
+/** Days from here on use WEEK_PLAN; earlier ones keep OLD_WEEK_PLAN so past logs still read right. */
+export const TEN_MINUTE_PLAN_FROM = "2026-12-30";
 
-/** Sessions for each weekday, Monday first. Sunday is steps only. */
-export const WEEK_PLAN: readonly (readonly SessionId[])[] = [
+/** Two 10-minute sessions a day, Monday first. Saturday's second is optional, Sunday is steps only. */
+export const WEEK_PLAN: readonly (readonly HomeSessionId[])[] = [
+  ["swing", "legs"],
+  ["full", "upper"],
+  ["swing", "legs"],
+  ["full", "upper"],
+  ["swing", "upper"],
+  ["full", "swing"],
+  [],
+];
+
+/** What to do instead, slot for slot, when there's no kettlebell around. */
+export const AWAY_VERSION: Record<HomeSessionId, AwaySessionId> = {
+  swing: "swingAway",
+  legs: "legsAway",
+  upper: "upperAway",
+  full: "fullAway",
+};
+
+export const SLOTS = ["Morning", "Evening"] as const;
+
+export const OLD_WEEK_PLAN: readonly (readonly OldSessionId[])[] = [
   ["A", "B", "C", "D"],
   ["A", "E", "C", "D"],
   ["A", "B", "C", "D"],
@@ -37,27 +66,84 @@ export const WEEK_PLAN: readonly (readonly SessionId[])[] = [
   [],
 ];
 
+export const OLD_SLOTS = ["Morning", "Late morning", "Afternoon", "Evening"] as const;
+
 export const MEALS = [
   { id: "l", name: "Lunch", kj: 2340, protein: 48 },
   { id: "d", name: "Dinner", kj: 2260, protein: 44 },
 ] as const;
 
 export const SESSIONS: Record<SessionId, Session> = {
-  A: { n: "Swings", f: "Fat loss, glutes, hamstrings", ex: ["swing"] },
-  B: {
+  swing: {
+    n: "Swings and core",
+    f: "Fat loss, glutes, core, grip",
+    shape: "A",
+    ex: ["swing", "carry", "halo", "bug"],
+  },
+  legs: {
     n: "Legs",
+    f: "Quads, glutes, conditioning",
+    shape: "B",
+    ex: ["squat", "lunge", "swing"],
+    amrap: ["6 goblet squats", "4 reverse lunges each leg", "10 two-hand swings"],
+  },
+  upper: {
+    n: "Upper body",
+    f: "Back, chest, shoulders, arms",
+    shape: "C",
+    ex: ["row", "press", "pushup"],
+    amrap: ["6 one-arm rows each side", "6 floor presses each side", "8 push-ups"],
+  },
+  full: {
+    n: "Full body",
+    f: "Fat loss, whole body",
+    shape: "E",
+    ex: ["swing", "thruster", "pushup"],
+    moves: ["Two-hand swings", "Goblet squat to press", "Push-ups"],
+  },
+  swingAway: {
+    n: "Bridges and core",
+    f: "Glutes, hamstrings, core, heart rate",
+    shape: "A",
+    ex: ["bridge", "climber", "plank"],
+    moves: ["Glute bridges", "Mountain climbers", "Plank"],
+  },
+  legsAway: {
+    n: "Legs",
+    f: "Quads, glutes, conditioning",
+    shape: "B",
+    ex: ["airsquat", "airlunge", "bridge"],
+    amrap: ["12 squats", "6 reverse lunges each leg", "12 glute bridges"],
+  },
+  upperAway: {
+    n: "Upper body",
+    f: "Chest, upper back, shoulders, arms",
+    shape: "C",
+    ex: ["pushup", "superman", "taps"],
+    amrap: ["8 push-ups", "10 superman pulls", "8 plank shoulder taps each side"],
+  },
+  fullAway: {
+    n: "Full body",
+    f: "Fat loss, whole body",
+    shape: "E",
+    ex: ["burpee", "airsquat", "climber"],
+    moves: ["Step-back burpees", "Squats", "Mountain climbers"],
+  },
+  A: { n: "Swings", shape: "A", f: "Fat loss, glutes, hamstrings", ex: ["swing"] },
+  B: {
+    n: "Legs", shape: "B",
     f: "Quads, glutes, conditioning",
     ex: ["squat", "lunge", "swing"],
     amrap: ["6 goblet squats", "4 reverse lunges each leg", "10 two-hand swings"],
   },
   C: {
-    n: "Upper body",
+    n: "Upper body", shape: "C",
     f: "Back, chest, shoulders, arms",
     ex: ["row", "press", "pushup"],
     amrap: ["6 one-arm rows each side", "6 floor presses each side", "8 push-ups"],
   },
-  D: { n: "Core and grip", f: "Core, grip, posture", ex: ["carry", "halo", "bug"] },
-  E: { n: "Full body", f: "Fat loss, whole body", ex: ["swing", "thruster"] },
+  D: { n: "Core and grip", shape: "D", f: "Core, grip, posture", ex: ["carry", "halo", "bug"] },
+  E: { n: "Full body", shape: "E", f: "Fat loss, whole body", ex: ["swing", "thruster"] },
 };
 
 export const EXERCISES: Record<string, Exercise> = {
@@ -190,16 +276,108 @@ export const EXERCISES: Record<string, Exercise> = {
     "Pressing before your legs have straightened.",
     "Easier: leave out the press.",
   ],
+  airsquat: [
+    "Squat, no weight",
+    [
+      "Stand with feet shoulder-width apart, toes turned out slightly, arms out in front.",
+      "Sit between your heels until your hips reach knee height or lower.",
+      "Drive through your whole foot to stand.",
+    ],
+    "Chest up, heels down, knees in line with your toes.",
+    "Knees caving in or heels lifting.",
+    "Easier: squat to a chair or bench. Harder: lower for 3 seconds, or pause at the bottom.",
+  ],
+  airlunge: [
+    "Reverse lunge, no weight",
+    [
+      "Stand tall with feet hip-width apart, hands on hips.",
+      "Take a big step back and lower until your back knee nearly touches the floor.",
+      "Push through your front heel to stand.",
+      "Finish one leg, then switch.",
+    ],
+    "Torso upright, front knee over the middle of your foot.",
+    "Too short a step, or dropping hard onto the back knee.",
+    "Easier: one hand on a wall. Harder: hold a loaded backpack to your chest.",
+  ],
+  bridge: [
+    "Glute bridge",
+    [
+      "Lie on your back, knees bent, feet flat and close to your hips.",
+      "Press through your heels and squeeze your glutes to lift your hips.",
+      "Stop when knees, hips and shoulders make a straight line. Hold for 1 second.",
+      "Lower slowly.",
+    ],
+    "Ribs down, all the work in your glutes.",
+    "Arching your lower back to get higher.",
+    "Harder: one leg at a time, switching halfway.",
+  ],
+  climber: [
+    "Mountain climber",
+    [
+      "Start at the top of a push-up, hands under your shoulders.",
+      "Drive one knee towards your chest, then switch legs.",
+      "Keep a steady rhythm you can hold for the whole interval.",
+    ],
+    "Hips level with your shoulders, stomach tight.",
+    "Hips bouncing up or hands creeping forward.",
+    "Easier: hands on a bench or bed, stepping rather than running.",
+  ],
+  plank: [
+    "Plank",
+    [
+      "Forearms on the floor, elbows under your shoulders.",
+      "Step your feet back and lift into one straight line from head to heels.",
+      "Squeeze your glutes, brace your stomach and keep breathing.",
+    ],
+    "Pull your elbows towards your toes to feel it in your stomach.",
+    "Hips sagging or piking up. Stop and reset if your lower back takes over.",
+    "Easier: knees on the floor.",
+  ],
+  superman: [
+    "Superman pull",
+    [
+      "Lie face down, arms stretched out overhead.",
+      "Lift your chest and arms slightly off the floor.",
+      "Pull your elbows down to your ribs, squeezing your shoulder blades together.",
+      "Reach back out and lower. That is one rep.",
+    ],
+    "Lead with your elbows, as if doing a pull-up. Eyes on the floor.",
+    "Cranking your head back or lifting as high as you can.",
+    "Harder: hold the squeeze for 2 seconds.",
+  ],
+  taps: [
+    "Plank shoulder tap",
+    [
+      "Start at the top of a push-up, feet a bit wider than your hips.",
+      "Lift one hand to tap the opposite shoulder, then put it back.",
+      "Switch sides, moving slowly.",
+    ],
+    "Keep your hips still, as if balancing a glass of water on your back.",
+    "Rocking from side to side.",
+    "Easier: hands on a bench or bed.",
+  ],
+  burpee: [
+    "Step-back burpee",
+    [
+      "From standing, squat down and put your hands on the floor.",
+      "Step one foot back, then the other, into the top of a push-up.",
+      "Step both feet back in, one at a time.",
+      "Stand up tall and reach overhead.",
+    ],
+    "Stay smooth rather than fast. No jumping, so it is quiet enough for a hotel room.",
+    "Letting your hips sag when you step back.",
+    "Easier: hands on a bench or bed. Harder: add a push-up at the bottom.",
+  ],
 };
 
 export const PROGRESSION: readonly ProgressionStep[] = [
-  [1, 2, "12 swings a minute", "Follow the plan as written. Learn the form and fit in all four sessions."],
+  [1, 2, "12 swings a minute", "Follow the plan as written. Learn the form and fit in both sessions."],
   [3, 4, "15 swings a minute", "Try to beat your round count in Legs and Upper body."],
   [
     5,
     6,
     "Swings go to 6 minutes",
-    "Or switch to one-arm swings, 8 each side. Add a fifth session on two days.",
+    "Or switch to one-arm swings, 8 each side. Add an extra session on two days.",
   ],
   [
     7,

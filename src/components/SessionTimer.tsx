@@ -133,7 +133,7 @@ export function SessionTimer({
   return (
     <dialog
       ref={dialogRef}
-      className={run.session}
+      className={session.shape}
       aria-label="Session timer"
       onCancel={(e) => {
         e.preventDefault();
@@ -147,7 +147,7 @@ export function SessionTimer({
             <h2>{session.n} done</h2>
             {session.amrap ? (
               <>
-                <p>How many full rounds did you finish?</p>
+                <p>How many full rounds did you finish in total?</p>
                 <div className="row">
                   <button type="button" className="btn ico" onClick={() => setRounds(Math.max(0, rounds - 1))} aria-label="One fewer">
                     −

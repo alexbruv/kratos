@@ -1,5 +1,6 @@
 import { mondayIndexOfWeek, monthDates, monthLabel } from "../lib/dates";
 import { DAY_NAMES, formatDay, plural } from "../lib/format";
+import { dayLevel } from "../lib/plan";
 import type { DayState } from "../lib/streak";
 
 export function MonthCalendar({
@@ -30,7 +31,7 @@ export function MonthCalendar({
         {dates.map((date, i) => {
           const count = sessionsOn(date);
           const state = firstTrained && date >= firstTrained ? dayState(date) : "empty";
-          const look = count ? `l${count}` : state === "done" ? "other" : state === "frozen" || state === "gimme" ? state : "";
+          const look = count ? `l${dayLevel(date, count)}` : state === "done" ? "other" : state === "frozen" || state === "gimme" ? state : "";
           const words = count
             ? plural(count, "session")
             : { done: "other workout", frozen: "covered by a freeze", gimme: "gimme day", missed: "missed", empty: "nothing logged" }[state];

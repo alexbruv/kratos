@@ -1,25 +1,24 @@
 import type { TimerRun } from "../components/SessionTimer";
 import { Shape } from "../components/Shape";
 import { describeSession } from "../lib/plan";
-import { EXERCISES, PROGRESSION, SESSIONS } from "../lib/planData";
-import type { SessionId } from "../lib/planData";
+import { AWAY_VERSION, EXERCISES, PROGRESSION, SESSIONS } from "../lib/planData";
+import type { HomeSessionId, SessionId } from "../lib/planData";
 
-export function Workouts({ week, onStart }: { week: number; onStart: (run: TimerRun) => void }) {
+const HOME = Object.keys(AWAY_VERSION) as HomeSessionId[];
+const AWAY = Object.values(AWAY_VERSION);
+
+function SessionTiles({ ids, week, onStart }: { ids: readonly SessionId[]; week: number; onStart: (run: TimerRun) => void }) {
   return (
-    <>
-      <h1>Five sessions, one 16 kg bell</h1>
-      <p className="lead">
-        Do four a day, at least an hour apart. Work at about 7 out of 10 and stop each set with 2–3 good reps left. Stop any
-        exercise that causes sharp pain.
-      </p>
-      <div className="tiles wide">
-        {(Object.keys(SESSIONS) as SessionId[]).map((id) => (
-          <article key={id} className={`tile ${id}`}>
+    <div className="tiles" style={{ marginTop: 16 }}>
+      {ids.map((id) => {
+        const { n, f, shape } = SESSIONS[id];
+        return (
+          <article key={id} className={`tile ${shape}`}>
             <span className="sh">
-              <Shape id={id} />
+              <Shape id={shape} />
             </span>
-            <span className="s" style={{ marginRight: 84 }}>{SESSIONS[id].f}</span>
-            <h3>{SESSIONS[id].n}</h3>
+            <span className="s" style={{ marginRight: 84 }}>{f}</span>
+            <h3>{n}</h3>
             <p className="s">{describeSession(id, week)}</p>
             <div className="row">
               <button type="button" className="btn" onClick={() => onStart({ session: id, slot: null, week })}>
@@ -27,8 +26,32 @@ export function Workouts({ week, onStart }: { week: number; onStart: (run: Timer
               </button>
             </div>
           </article>
-        ))}
-      </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Workouts({ week, onStart }: { week: number; onStart: (run: TimerRun) => void }) {
+  return (
+    <>
+      <h1>Two ten-minute sessions a day</h1>
+      <p className="lead">
+        Leave at least an hour between them. Work at about 7 out of 10 and stop each set with 2–3 good reps left. Stop any
+        exercise that causes sharp pain.
+      </p>
+      <section>
+        <h2>At home, one 16 kg bell</h2>
+        <SessionTiles ids={HOME} week={week} onStart={onStart} />
+      </section>
+      <section>
+        <h2>No kettlebell</h2>
+        <p className="m sub">
+          The same four sessions with nothing but floor space. Choose “No kettlebell” on Today and they replace that day’s
+          plan.
+        </p>
+        <SessionTiles ids={AWAY} week={week} onStart={onStart} />
+      </section>
       <section className="two">
         <div>
           <h2>How to do each exercise</h2>

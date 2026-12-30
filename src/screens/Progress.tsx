@@ -2,7 +2,7 @@ import { MonthCalendar } from "../components/MonthCalendar";
 import { NumberInput } from "../components/ui";
 import { WeightChart } from "../components/WeightChart";
 import { lastNMonths, monthsBetween, weekDates } from "../lib/dates";
-import { bestRounds, latestWeight, planSettings, SESSIONS_PER_WEEK, weightAdvice } from "../lib/plan";
+import { bestRounds, latestWeight, planSettings, mainSessionCount, weightAdvice } from "../lib/plan";
 import { dayDoc, loggedDates, planNumber, sessionCount, SETTINGS_DOC } from "../lib/planLog";
 import { monthlyRecap } from "../lib/stats";
 import type { useAppState } from "../lib/useAppState";
@@ -39,13 +39,13 @@ export function Progress({ app, onOpenDay }: { app: ReturnType<typeof useAppStat
   ).reverse();
 
   const figures: [value: number | string, label: string][] = [
-    [thisWeek, `of ${SESSIONS_PER_WEEK} sessions this week`],
+    [thisWeek, `of ${weekDates(today).reduce((sum, d) => sum + mainSessionCount(d), 0)} sessions this week`],
     [allSessions, "sessions in total"],
     [`${recap.daysTrained}/${recap.daysElapsed}`, `days trained in ${recap.monthLabel.split(" ")[0]}`],
     [app.totalDays, "days trained in total"],
     [app.longestStreakDays, "longest streak, days"],
-    [bestRounds(log, "B") || "–", "best Legs rounds"],
-    [bestRounds(log, "C") || "–", "best Upper body rounds"],
+    [bestRounds(log, "legs") || "–", "best Legs rounds"],
+    [bestRounds(log, "upper") || "–", "best Upper body rounds"],
     [lastWaist ? planNumber(log, dayDoc(lastWaist), "waist") : "–", "waist, cm"],
   ];
 
@@ -126,8 +126,10 @@ export function Progress({ app, onOpenDay }: { app: ReturnType<typeof useAppStat
           <span>
             <i className="l1" />
             <i className="l2" />
-            <i className="l3" />
-            <i className="l4" /> 1 to 4 sessions
+            <i className="l3" /> Part of the plan
+          </span>
+          <span>
+            <i className="l4" /> All of it
           </span>
           <span>
             <i className="other" /> Other workout

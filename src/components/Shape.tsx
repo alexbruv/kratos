@@ -1,7 +1,7 @@
-import type { SessionId } from "../lib/planData";
+import type { ShapeId } from "../lib/planData";
 import { SHAPE_PATHS } from "../lib/shapes";
 
-export function Shape({ id }: { id: SessionId | "K" | "Z" }) {
+export function Shape({ id }: { id: ShapeId | "K" | "Z" }) {
   return (
     <svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
       <path fillRule="evenodd" d={SHAPE_PATHS[id]} />
