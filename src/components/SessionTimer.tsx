@@ -7,25 +7,24 @@ import { beep } from "../lib/sound";
 
 export interface TimerRun {
   session: SessionId;
-  slot: number | null; // null when started from Workouts rather than from a day's plan
-  week: number;
+  day: string; // fixed at the start, so finishing just after midnight logs the right one
 }
 
 export function SessionTimer({
   run,
-  onDone,
+  dayDone,
   onRounds,
-  onLogExtra,
+  onLog,
   onClose,
 }: {
   run: TimerRun;
-  onDone: () => void; // the clock ran out
+  dayDone: boolean; // already ticked, so this one is an extra
   onRounds: (rounds: number) => void;
-  onLogExtra: () => void;
+  onLog: () => void;
   onClose: () => void;
 }) {
   const session = SESSIONS[run.session];
-  const [segments] = useState(() => sessionSegments(run.session, run.week));
+  const [segments] = useState(() => sessionSegments(run.session));
   const total = segments.reduce((sum, s) => sum + s.seconds, 0);
 
   // Elapsed time is measured from timestamps, not counted, so it stays right if the phone sleeps.
@@ -93,12 +92,11 @@ export function SessionTimer({
       sound(880, 0.5);
       setTimeout(() => sound(1175, 0.6), 180);
       pop(innerWidth / 2, innerHeight / 2, true);
-      onDone();
     } else if (index !== lastIndex.current) {
       lastIndex.current = index;
       sound(990, 0.35);
     }
-  }, [finished, index, onDone, sound]);
+  }, [finished, index, sound]);
 
   const lastLeft = useRef(left);
   useEffect(() => {
@@ -108,7 +106,7 @@ export function SessionTimer({
   }, [left, running, finished, sound]);
 
   function close() {
-    if (finished && session.amrap && rounds > 0) onRounds(rounds);
+    if (finished && rounds > 0) onRounds(rounds);
     onClose();
   }
 
@@ -145,43 +143,29 @@ export function SessionTimer({
         {finished ? (
           <div className="mid">
             <h2>{session.n} done</h2>
-            {session.amrap ? (
-              <>
-                <p>How many full rounds did you finish in total?</p>
-                <div className="row">
-                  <button type="button" className="btn ico" onClick={() => setRounds(Math.max(0, rounds - 1))} aria-label="One fewer">
-                    −
-                  </button>
-                  <b className="rounds num" aria-live="polite">{rounds}</b>
-                  <button type="button" className="btn ico" onClick={() => setRounds(rounds + 1)} aria-label="One more">
-                    +
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p>Give it at least an hour before the next one.</p>
-            )}
-            {run.slot === null ? (
-              <>
-                <button
-                  type="button"
-                  className="btn go"
-                  onClick={() => {
-                    onLogExtra();
-                    close();
-                  }}
-                >
-                  Log as extra workout
-                </button>
-                <button type="button" className="btn" onClick={close}>
-                  Finish without logging
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn go" onClick={close}>
-                Save and close
+            <p>How many full rounds did you finish?</p>
+            <div className="row">
+              <button type="button" className="btn ico" onClick={() => setRounds(Math.max(0, rounds - 1))} aria-label="One fewer">
+                −
               </button>
-            )}
+              <b className="rounds num" aria-live="polite">{rounds}</b>
+              <button type="button" className="btn ico" onClick={() => setRounds(rounds + 1)} aria-label="One more">
+                +
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn go"
+              onClick={() => {
+                onLog();
+                close();
+              }}
+            >
+              {dayDone ? "Log as extra workout" : "Tick off today’s workout"}
+            </button>
+            <button type="button" className="btn" onClick={close}>
+              Finish without logging
+            </button>
           </div>
         ) : (
           <>

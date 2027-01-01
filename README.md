@@ -1,23 +1,23 @@
 # Kratos
 
-A kettlebell and meal prep tracker built around one streak. Tick off two ten-minute sessions a day with a guided timer, log food, steps and weight, work through the Monday cook-up, and keep the streak alive.
+A kettlebell and meal prep tracker built around one streak. Tick off a workout and your steps goal each day, log food and weight, work through the Monday cook-up, and keep the streak alive.
 
 This build is intentionally single-user (see **Sync** below): every device that opens it shares the same data automatically, behind one PIN.
 
 ## What's where
 
-- **Today**: the day's sessions with timers (with a switch for when there's no kettlebell around), the streak, food against targets, snacks, steps, weigh-in.
-- **Workouts**: the kettlebell AMRAPs and their no-kettlebell versions, how to do each exercise, and how the plan builds week by week.
+- **Today**: one tick for a workout, one for the steps goal, the streak, food against targets, snacks, weigh-in.
+- **Workouts**: optional kettlebell AMRAPs with a timer, their no-kettlebell versions, and how to do each exercise.
 - **Meals**: the ten prepped meals, this week's menu, shopping list, cook-up checklist, recipes.
 - **Progress**: weight chart, totals, your targets, and a calendar of every day.
 - **Goals**: streak and extra-workout rewards, all editable.
 - **Settings** (top right): reminder, light/dark, backup, reset.
 
-The programme, menus and recipes are plain data in `src/lib/planData.ts`. `PLANS` lists each version of the week with the date it started, so old logs still read correctly.
+The programme, menus and recipes are plain data in `src/lib/planData.ts`.
 
 ### What counts for the streak
 
-A day counts once **one** plan session is ticked, or it's marked "Did a different workout". Each week has two free gimme days, and training five days banks a freeze (two at most). Extra workouts are anything on top of the plan and only count towards bonus rewards.
+A day counts once its workout is ticked. Each week has two free gimme days, and training five days banks a freeze (two at most). Extra workouts are any after the first in a day and only count towards bonus rewards.
 
 ## Stack
 

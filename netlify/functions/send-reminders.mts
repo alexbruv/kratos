@@ -63,7 +63,7 @@ export default async () => {
     try {
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: sub.keys },
-        JSON.stringify({ title: "Kratos", body: "No session logged yet today. One is enough to keep your streak going." }),
+        JSON.stringify({ title: "Kratos", body: "No workout ticked off yet today. One keeps your streak going." }),
       );
       updated.push({ ...sub, lastSentDate: date });
       sent++;

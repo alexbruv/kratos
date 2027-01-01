@@ -6,7 +6,8 @@ import { SessionTimer } from "./components/SessionTimer";
 import type { TimerRun } from "./components/SessionTimer";
 import { addDaysStr } from "./lib/dates";
 import { planSettings, planWeek } from "./lib/plan";
-import { dayDoc, planNumber } from "./lib/planLog";
+import type { SessionId } from "./lib/planData";
+import { dayDoc, planNumber, workoutFields } from "./lib/planLog";
 import { SCREENS } from "./lib/screens";
 import type { Screen } from "./lib/screens";
 import { unlockSound } from "./lib/sound";
@@ -69,15 +70,11 @@ function App() {
     dismissFreezeToast();
   }, [freezeToastOpen, dismissFreezeToast, showToast]);
 
-  // The day is fixed when the timer starts, so finishing just after midnight logs the right one.
-  const [run, setRun] = useState<(TimerRun & { day: string }) | null>(null);
-  const start = (next: TimerRun) => {
+  const [run, setRun] = useState<TimerRun | null>(null);
+  const start = (session: SessionId) => {
     unlockSound();
-    setRun({ ...next, day: next.slot === null ? today : day });
+    setRun({ session, day: today });
   };
-  const finishRun = useCallback(() => {
-    if (run && run.slot !== null) updatePlan(dayDoc(run.day), { [`done.${run.slot}`]: true });
-  }, [run, updatePlan]);
 
   useEffect(() => {
     applyTheme(app.theme);
@@ -90,7 +87,7 @@ function App() {
       <main>
         <div id="view" key={screen}>
           {screen === "today" && (
-            <Today app={app} day={day} onPickDay={pickDay} onMoveDay={moveDay} onStart={start} onToast={showToast} />
+            <Today app={app} day={day} onPickDay={pickDay} onMoveDay={moveDay} onToast={showToast} />
           )}
           {screen === "workouts" && (
             <Workouts week={planWeek(planSettings(plan, today).start, today)} onStart={start} />
@@ -130,13 +127,16 @@ function App() {
       {run && (
         <SessionTimer
           run={run}
-          onDone={finishRun}
+          dayDone={app.checkInDates.has(run.day)}
           onRounds={(rounds) => {
             const field = `rounds.${run.session}`;
             // Several goes in a day keep the best one.
             updatePlan(dayDoc(run.day), { [field]: Math.max(rounds, planNumber(plan, dayDoc(run.day), field)) });
           }}
-          onLogExtra={app.addExtraWorkout}
+          onLog={() => {
+            if (app.checkInDates.has(run.day)) app.addExtraWorkout();
+            else updatePlan(dayDoc(run.day), workoutFields(plan, run.day, true));
+          }}
           onClose={() => setRun(null)}
         />
       )}

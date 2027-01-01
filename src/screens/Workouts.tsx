@@ -1,4 +1,3 @@
-import type { TimerRun } from "../components/SessionTimer";
 import { Shape } from "../components/Shape";
 import { describeSession } from "../lib/plan";
 import { AWAY_VERSION, EXERCISES, PROGRESSION, SESSIONS } from "../lib/planData";
@@ -7,7 +6,7 @@ import type { HomeSessionId, SessionId } from "../lib/planData";
 const HOME = Object.keys(AWAY_VERSION) as HomeSessionId[];
 const AWAY = Object.values(AWAY_VERSION);
 
-function SessionTiles({ ids, week, onStart }: { ids: readonly SessionId[]; week: number; onStart: (run: TimerRun) => void }) {
+function SessionTiles({ ids, onStart }: { ids: readonly SessionId[]; onStart: (id: SessionId) => void }) {
   return (
     <div className="tiles" style={{ marginTop: 16 }}>
       {ids.map((id) => {
@@ -19,9 +18,9 @@ function SessionTiles({ ids, week, onStart }: { ids: readonly SessionId[]; week:
             </span>
             <span className="s" style={{ marginRight: 84 }}>{f}</span>
             <h3>{n}</h3>
-            <p className="s">{describeSession(id, week)}</p>
+            <p className="s">{describeSession(id)}</p>
             <div className="row">
-              <button type="button" className="btn" onClick={() => onStart({ session: id, slot: null, week })}>
+              <button type="button" className="btn" onClick={() => onStart(id)}>
                 Start timer
               </button>
             </div>
@@ -32,25 +31,24 @@ function SessionTiles({ ids, week, onStart }: { ids: readonly SessionId[]; week:
   );
 }
 
-export function Workouts({ week, onStart }: { week: number; onStart: (run: TimerRun) => void }) {
+export function Workouts({ week, onStart }: { week: number; onStart: (id: SessionId) => void }) {
   return (
     <>
-      <h1>Two ten-minute sessions a day</h1>
+      <h1>Workouts and exercises</h1>
       <p className="lead">
-        Each is an AMRAP: as many rounds as possible before the clock runs out, resting only when you need to. Leave at least an hour between them. Work at about 7 out of 10 and stop each set with 2–3 good reps left. Stop any
-        exercise that causes sharp pain.
+        For when you want one ready to go. Each is an AMRAP: as many rounds as possible before the clock runs out, resting
+        only when you need to. Work at about 7 out of 10 and stop any exercise that causes sharp pain.
       </p>
       <section>
         <h2>At home, one 16 kg bell</h2>
-        <SessionTiles ids={HOME} week={week} onStart={onStart} />
+        <SessionTiles ids={HOME} onStart={onStart} />
       </section>
       <section>
         <h2>No kettlebell</h2>
         <p className="m sub">
-          A match for each session, with nothing but floor space. Choose “No kettlebell” on Today and they replace that day’s
-          plan.
+          A match for each one, with nothing but floor space.
         </p>
-        <SessionTiles ids={AWAY} week={week} onStart={onStart} />
+        <SessionTiles ids={AWAY} onStart={onStart} />
       </section>
       <section className="two">
         <div>

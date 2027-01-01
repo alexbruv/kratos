@@ -1,20 +1,17 @@
 import { mondayIndexOfWeek, monthDates, monthLabel } from "../lib/dates";
-import { DAY_NAMES, formatDay, plural } from "../lib/format";
-import { dayLevel } from "../lib/plan";
+import { DAY_NAMES, formatDay } from "../lib/format";
 import type { DayState } from "../lib/streak";
 
 export function MonthCalendar({
   month,
   today,
   firstTrained,
-  sessionsOn,
   dayState,
   onOpen,
 }: {
   month: string;
   today: string;
   firstTrained?: string;
-  sessionsOn: (date: string) => number;
   dayState: (date: string) => DayState;
   onOpen: (date: string) => void;
 }) {
@@ -29,12 +26,15 @@ export function MonthCalendar({
           </span>
         ))}
         {dates.map((date, i) => {
-          const count = sessionsOn(date);
           const state = firstTrained && date >= firstTrained ? dayState(date) : "empty";
-          const look = count ? `l${dayLevel(date, count)}` : state === "done" ? "other" : state === "frozen" || state === "gimme" ? state : "";
-          const words = count
-            ? plural(count, "session")
-            : { done: "other workout", frozen: "covered by a freeze", gimme: "gimme day", missed: "missed", empty: "nothing logged" }[state];
+          const look = state === "done" || state === "frozen" || state === "gimme" ? state : "";
+          const words = {
+            done: "workout done",
+            frozen: "covered by a freeze",
+            gimme: "gimme day",
+            missed: "missed",
+            empty: "nothing logged",
+          }[state];
           return (
             <button
               key={date}
@@ -46,7 +46,7 @@ export function MonthCalendar({
               title={`${formatDay(date)}: ${words}`}
               onClick={() => onOpen(date)}
             >
-              {count || (look === "other" ? "✓" : "")}
+              {state === "done" && "✓"}
             </button>
           );
         })}

@@ -2,9 +2,10 @@ import { MonthCalendar } from "../components/MonthCalendar";
 import { NumberInput } from "../components/ui";
 import { WeightChart } from "../components/WeightChart";
 import { lastNMonths, monthsBetween, weekDates } from "../lib/dates";
-import { bestRounds, latestWeight, planSettings, mainSessionCount, weightAdvice } from "../lib/plan";
-import { dayDoc, loggedDates, planNumber, sessionCount, SETTINGS_DOC } from "../lib/planLog";
+import { bestRounds, latestWeight, planSettings, weightAdvice } from "../lib/plan";
+import { dayDoc, loggedDates, isStepsGoalHit, planNumber, SETTINGS_DOC } from "../lib/planLog";
 import { monthlyRecap } from "../lib/stats";
+import { PERFECT_WEEK_CHECKINS_REQUIRED } from "../lib/types";
 import type { useAppState } from "../lib/useAppState";
 
 const MIN_MONTHS_SHOWN = 3;
@@ -27,8 +28,8 @@ export function Progress({ app, onOpenDay }: { app: ReturnType<typeof useAppStat
         : `${toGo} kg to go`;
 
   const dates = loggedDates(log);
-  const thisWeek = weekDates(today).reduce((sum, d) => sum + sessionCount(log, d), 0);
-  const allSessions = dates.reduce((sum, d) => sum + sessionCount(log, d), 0);
+  const trainedThisWeek = weekDates(today).filter((d) => checkInDates.has(d)).length;
+  const stepsThisMonth = dates.filter((d) => d.slice(0, 7) === today.slice(0, 7) && isStepsGoalHit(log, d)).length;
   const lastWaist = dates.filter((d) => planNumber(log, dayDoc(d), "waist")).at(-1);
   const recap = monthlyRecap(today, checkInDates, app.protectedDates, today);
 
@@ -39,9 +40,9 @@ export function Progress({ app, onOpenDay }: { app: ReturnType<typeof useAppStat
   ).reverse();
 
   const figures: [value: number | string, label: string][] = [
-    [thisWeek, `of ${weekDates(today).reduce((sum, d) => sum + mainSessionCount(d), 0)} sessions this week`],
-    [allSessions, "sessions in total"],
+    [trainedThisWeek, `of ${PERFECT_WEEK_CHECKINS_REQUIRED} days trained this week`],
     [`${recap.daysTrained}/${recap.daysElapsed}`, `days trained in ${recap.monthLabel.split(" ")[0]}`],
+    [stepsThisMonth, `steps goals hit in ${recap.monthLabel.split(" ")[0]}`],
     [app.totalDays, "days trained in total"],
     [app.longestStreakDays, "longest streak, days"],
     [bestRounds(log, "kbLegs") || "–", "best Leg cycle rounds"],
@@ -121,18 +122,10 @@ export function Progress({ app, onOpenDay }: { app: ReturnType<typeof useAppStat
 
       <section>
         <h2>Every day</h2>
-        <p className="m s sub">The number is sessions done. Tap a day to open it.</p>
+        <p className="m s sub">Tap a day to open it.</p>
         <div className="key s">
           <span>
-            <i className="l1" />
-            <i className="l2" />
-            <i className="l3" /> Part of the plan
-          </span>
-          <span>
-            <i className="l4" /> All of it
-          </span>
-          <span>
-            <i className="other" /> Other workout
+            <i className="done" /> Workout done
           </span>
           <span>
             <i className="gimme" /> Gimme day
@@ -148,7 +141,6 @@ export function Progress({ app, onOpenDay }: { app: ReturnType<typeof useAppStat
               month={month}
               today={today}
               firstTrained={firstTrained}
-              sessionsOn={(date) => sessionCount(log, date)}
               dayState={app.dayState}
               onOpen={onOpenDay}
             />

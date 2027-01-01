@@ -360,7 +360,7 @@ export function useAppState() {
     setState((prev) => ({ ...prev, plan: setPlanFields(prev.plan, docId, values) }));
   }, []);
 
-  // A workout on top of the day's planned sessions. It counts towards bonus rewards, never the
+  // A workout on top of the day's first. It counts towards bonus rewards, never the
   // streak.
   const addExtraWorkout = useCallback(() => {
     setState((prev) => ({

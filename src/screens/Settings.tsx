@@ -81,7 +81,7 @@ export function Settings({ app }: { app: ReturnType<typeof useAppState> }) {
         <div>
           <h2>Reminder</h2>
           <p className="lead">
-            A notification if you haven’t logged a session by the time you choose, even with Kratos closed. On iPhone, add
+            A notification if you haven’t ticked off a workout by the time you choose, even with Kratos closed. On iPhone, add
             Kratos to your Home Screen first (Share, then Add to Home Screen).
           </p>
           {notificationPermission === "unsupported" && (
@@ -196,7 +196,7 @@ export function Settings({ app }: { app: ReturnType<typeof useAppState> }) {
         <div>
           <h2>Start over</h2>
           <p className="lead">
-            Clears every session, meal, weigh-in, goal and streak, here and in the shared copy. Export a backup first.
+            Clears every workout, meal, weigh-in, goal and streak, here and in the shared copy. Export a backup first.
           </p>
           <div className="row" style={{ marginTop: 14 }}>
             {confirmingReset ? (

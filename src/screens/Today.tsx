@@ -1,31 +1,13 @@
-import type { CSSProperties } from "react";
 import { Shape } from "../components/Shape";
-import type { TimerRun } from "../components/SessionTimer";
 import { Bar, CheckButton, CheckRow, NumberInput, WeekArrows } from "../components/ui";
 import { WeekStrip } from "../components/WeekStrip";
 import { burst } from "../lib/confetti";
 import { mondayIndexOfWeek, mondayOfWeek, weekDates } from "../lib/dates";
 import { formatDay, formatNumber, LONG_DAY, plural } from "../lib/format";
 import { generateId, milestoneTitle, nextMilestone } from "../lib/milestones";
-import {
-  awayFields,
-  bestRounds,
-  canGoAway,
-  describeSession,
-  extraFoods,
-  foodTotals,
-  isAwayDay,
-  isMealEaten,
-  isOptionalSession,
-  mainSessionCount,
-  planSettings,
-  planWeek,
-  sessionsForDate,
-  slotName,
-  snackField,
-} from "../lib/plan";
-import { MEALS, MENUS, SESSIONS, SNACKS } from "../lib/planData";
-import { dayDoc, isOtherWorkout, isSessionDone, planNumber, prepDoc, sessionCount } from "../lib/planLog";
+import { extraFoods, foodTotals, isMealEaten, planSettings, planWeek, snackField } from "../lib/plan";
+import { MEALS, MENUS, SNACKS } from "../lib/planData";
+import { dayDoc, isStepsGoalHit, planNumber, prepDoc, workoutFields } from "../lib/planLog";
 import { quoteForDate } from "../lib/quotes";
 import { PERFECT_WEEK_CHECKINS_REQUIRED } from "../lib/types";
 import type { useAppState } from "../lib/useAppState";
@@ -37,132 +19,87 @@ export function Today({
   day,
   onPickDay,
   onMoveDay,
-  onStart,
   onToast,
 }: {
   app: App;
   day: string;
   onPickDay: (date: string) => void;
   onMoveDay: (days: number) => void;
-  onStart: (run: TimerRun) => void;
   onToast: (message: string, undo?: () => void) => void;
 }) {
   const { plan: log, today, updatePlan } = app;
-  const settings = planSettings(log, today);
-  const week = planWeek(settings.start, day);
-  const sessions = sessionsForDate(log, day);
-  const done = sessionCount(log, day);
   const doc = dayDoc(day);
   const ahead = day > today;
-  const away = isAwayDay(log, day);
+  const done = app.checkInDates.has(day);
+  // Marked done before the plan existed. Those entries are permanent.
+  const locked = app.state.checkIns.some((c) => c.date === day);
+  const stepsHit = isStepsGoalHit(log, day);
 
-  const heading = !sessions.length
-    ? "Rest day"
-    : done >= sessions.length
-      ? "All sessions done"
-      : day !== today
-        ? formatDay(day, LONG_DAY)
-        : done >= mainSessionCount(day)
-          ? "Main session done"
-          : done
-            ? `${sessions.length - done} to go today`
-            : "Two ten-minute sessions today";
+  function toggleWorkout(on: boolean) {
+    const fields = workoutFields(log, day, on);
+    updatePlan(doc, fields);
+    if (!on) {
+      const before = Object.fromEntries(Object.keys(fields).map((field) => [field, true]));
+      onToast("Workout un-ticked", () => updatePlan(doc, before));
+    }
+  }
+
+  const heading =
+    day !== today
+      ? formatDay(day, LONG_DAY)
+      : done
+        ? stepsHit
+          ? "Workout and steps done"
+          : "Workout done"
+        : "Worked out yet?";
 
   return (
     <>
       <div className="row sp">
         <div>
           <p className="m">
-            {formatDay(day, LONG_DAY)}, week {week}
+            {formatDay(day, LONG_DAY)}, week {planWeek(planSettings(log, today).start, day)}
           </p>
           <h1>{heading}</h1>
         </div>
         <WeekArrows day={day} today={today} onMove={onMoveDay} onToday={() => onPickDay(today)} />
       </div>
 
-      <WeekStrip day={day} log={log} dayState={app.dayState} onPick={onPickDay} />
+      <WeekStrip day={day} dayState={app.dayState} onPick={onPickDay} />
 
-      {canGoAway(day) && (
-        <div className="kit" role="group" aria-label="Where you are training">
-          {[false, true].map((option) => (
-            <button
-              key={String(option)}
-              type="button"
-              aria-pressed={away === option}
-              // Nothing left to swap once every session is ticked.
-              disabled={done >= sessions.length}
-              onClick={() => updatePlan(doc, awayFields(log, day, option))}
-            >
-              {option ? "No kettlebell" : "Kettlebell"}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className={`tiles${sessions.length === 2 ? " pair" : ""}`}>
-        {sessions.map((id, slot) => {
-          const on = isSessionDone(log, day, slot);
-          return (
-            <article key={slot} className={`tile ${SESSIONS[id].shape}${on ? " done" : ""}`}>
-              <span className="sh">
-                <Shape id={SESSIONS[id].shape} />
-              </span>
-              <span className="s">
-                {slotName(day, slot)}
-                {isOptionalSession(day, slot) && ", optional"}
-              </span>
-              <h3>{SESSIONS[id].n}</h3>
-              <p className="s">{describeSession(id, week)}</p>
-              {bestRounds(log, id) > 0 && <p className="s">Your best: {plural(bestRounds(log, id), "round")}</p>}
-              <div className="row">
-                <button type="button" className="btn" disabled={ahead} onClick={() => onStart({ session: id, slot, week })}>
-                  {on ? "Go again" : "Start timer"}
-                </button>
-                <CheckButton
-                  on={on}
-                  label={`${SESSIONS[id].n} done`}
-                  disabled={ahead}
-                  big={done + 1 >= sessions.length}
-                  onToggle={(next) => updatePlan(doc, { [`done.${slot}`]: next })}
-                />
-              </div>
-            </article>
-          );
-        })}
-        {!sessions.length && (
-          <div className="rest">
-            <h2>Steps only today</h2>
-            <p>Let your muscles catch up. A walk still counts, and so does writing the shopping list for Monday.</p>
+      <div className="tiles pair">
+        <article className={`tile A${done ? " done" : ""}`}>
+          <span className="sh">
+            <Shape id="K" />
+          </span>
+          <h3>Workout</h3>
+          <p className="s">Anything counts: kettlebell, gym, a run, or one you’ve saved.</p>
+          <div className="row">
+            <b>{done ? "Done" : "Not yet"}</b>
+            <CheckButton on={done} label="Workout done" disabled={ahead || locked} big onToggle={toggleWorkout} />
           </div>
-        )}
+        </article>
+        <article className={`tile C${stepsHit ? " done" : ""}`}>
+          <span className="sh">
+            <Shape id="C" />
+          </span>
+          <h3>Steps goal</h3>
+          <p className="s">Tick it if you hit your steps goal.</p>
+          <div className="row">
+            <b>{stepsHit ? "Hit" : "Not yet"}</b>
+            <CheckButton
+              on={stepsHit}
+              label="Steps goal hit"
+              disabled={ahead}
+              onToggle={(steps) => updatePlan(doc, { steps })}
+            />
+          </div>
+        </article>
       </div>
 
       <StreakSection app={app} day={day} />
       <FoodSection app={app} day={day} onToast={onToast} />
 
-      <section className="two">
-        <div>
-          <h2>Steps</h2>
-          <Steps key={day} steps={planNumber(log, doc, "steps")} onSave={(steps) => updatePlan(doc, { steps })} />
-        </div>
-        <div>
-          <h2>Weigh-in</h2>
-          <p className="m" style={{ margin: "12px 0" }}>
-            Three or four mornings a week, before eating. The weekly average is what counts.
-          </p>
-          <label>
-            Weight, kg
-            <NumberInput
-              key={day}
-              value={planNumber(log, doc, "kg")}
-              min={40}
-              max={250}
-              step={0.1}
-              onSave={(kg) => updatePlan(doc, { kg })}
-            />
-          </label>
-        </div>
-      </section>
     </>
   );
 }
@@ -171,10 +108,6 @@ function StreakSection({ app, day }: { app: App; day: string }) {
   const { plan: log, today } = app;
   const next = nextMilestone(app.milestones, app.currentStreakDays);
   const trainedThisWeek = weekDates(today).filter((d) => app.checkInDates.has(d)).length;
-  const other = isOtherWorkout(log, day);
-  // Marked done before the plan existed. Those entries are permanent.
-  const loggedBefore = app.state.checkIns.some((c) => c.date === day);
-
   return (
     <section className="two">
       <div>
@@ -189,26 +122,18 @@ function StreakSection({ app, day }: { app: App; day: string }) {
         </p>
         {next && <Bar value={app.currentStreakDays} max={next.days} color="red" />}
         <p className="lead">
-          {app.isTodayDone ? "Today counts." : "One session makes today count."} You have trained {trainedThisWeek} of{" "}
+          {app.isTodayDone ? "Today counts." : "A workout makes today count."} You have trained {trainedThisWeek} of{" "}
           {PERFECT_WEEK_CHECKINS_REQUIRED} days this week, and have {plural(app.freezeBank, "freeze")} banked.
         </p>
         <p className="lead m s">“{quoteForDate(today)}”</p>
       </div>
       <div>
         <h2>Anything else?</h2>
-        <CheckRow
-          on={other || loggedBefore}
-          strike={false}
-          title="Did a different workout"
-          sub="Gym, run or class. Keeps the streak without a kettlebell session."
-          disabled={day > today || (loggedBefore && !other)}
-          onToggle={(on) => app.updatePlan(dayDoc(day), { other: on })}
-        />
         <div className="li">
           <div>
             Extra workouts today
             <br />
-            <span className="m s">On top of the plan. These count towards bonus goals.</span>
+            <span className="m s">More than one in a day. These count towards bonus goals.</span>
           </div>
           <button
             type="button"
@@ -232,6 +157,18 @@ function StreakSection({ app, day }: { app: App; day: string }) {
             +
           </button>
         </div>
+        <label style={{ display: "block", marginTop: 20 }}>
+          Weigh-in, kg
+          <NumberInput
+            key={day}
+            value={planNumber(log, dayDoc(day), "kg")}
+            min={40}
+            max={250}
+            step={0.1}
+            onSave={(kg) => app.updatePlan(dayDoc(day), { kg })}
+          />
+        </label>
+        <p className="m s">Three or four mornings a week, before eating. The weekly average is what counts.</p>
       </div>
     </section>
   );
@@ -384,29 +321,5 @@ function FoodFigures({ kj, protein }: { kj: number; protein: number }) {
       <br />
       {formatNumber(protein)} g
     </span>
-  );
-}
-
-function Steps({ steps, onSave }: { steps: number; onSave: (steps: number | null) => void }) {
-  return (
-    <>
-      <p style={{ margin: "12px 0 8px" }}>
-        <b className="big num">{formatNumber(steps)}</b>{" "}
-        <span className="m">
-          {steps >= 8000
-            ? "Past the top of your range"
-            : steps >= 5000
-              ? "In your 5,000–8,000 range"
-              : "Your usual range is 5,000–8,000"}
-        </span>
-      </p>
-      <Bar value={steps} max={8000} color="yel" />
-      <div className="row nowrap" style={{ marginTop: 14 } as CSSProperties}>
-        <NumberInput value={steps} min={0} max={100000} placeholder="Steps" aria-label="Steps" onSave={onSave} />
-        <button type="button" className="btn" style={{ flex: "none" }} onClick={() => onSave(steps + 1000)}>
-          +1,000
-        </button>
-      </div>
-    </>
   );
 }

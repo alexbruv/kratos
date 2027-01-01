@@ -6,25 +6,19 @@
  */
 export type ShapeId = "A" | "B" | "C" | "D" | "E";
 
-/** The current plan. Give a session a new id if its reps change, so best rounds stay comparable. */
+/** Give a session a new id if its reps change, so best rounds stay comparable. */
 export type HomeSessionId = "kbSwing" | "kbLegs" | "kbPush" | "kbFlow" | "kbCore" | "kbLong";
 export type AwaySessionId = "bwSwing" | "bwLegs" | "bwPush" | "bwFlow" | "bwCore" | "bwLong";
-/** Earlier plans, kept only so days logged under them still read right. */
-export type OldSessionId =
-  | ("A" | "B" | "C" | "D" | "E") // four 5-minute sessions a day
-  | ("swing" | "legs" | "upper" | "full") // two a day, part intervals and part AMRAP
-  | ("swingAway" | "legsAway" | "upperAway" | "fullAway");
-export type SessionId = HomeSessionId | AwaySessionId | OldSessionId;
+export type SessionId = HomeSessionId | AwaySessionId;
 
 export interface Session {
   n: string; // name
   f: string; // focus
   shape: ShapeId; // shape and colour on screen
   ex: readonly string[]; // keys into EXERCISES
-  amrap?: readonly string[]; // one round, for "as many rounds as possible" sessions
-  minutes?: number; // length of the AMRAP clock, on the current plan
+  amrap: readonly string[]; // one round
+  minutes: number; // length of the clock
   note?: string; // how to run the round, if the list doesn't say it all
-  moves?: readonly string[]; // for sessions that alternate work and rest
 }
 
 /** Name, steps, focus cue, common mistake, and optionally how to scale it. */
@@ -38,60 +32,7 @@ export type Exercise = readonly [
 
 export type ProgressionStep = readonly [from: number, to: number, title: string, detail: string];
 
-export interface Plan {
-  from: string; // first day it applies to
-  slots: readonly string[]; // time of day for each session
-  saturdayMain: number; // Saturday sessions after this many are optional
-  week: readonly (readonly SessionId[])[]; // Monday first; Sunday is steps only
-}
-
-/** Newest first. To change the week, add a plan on top rather than editing one already in use. */
-export const PLANS: readonly Plan[] = [
-  {
-    from: "2027-01-02",
-    slots: ["Morning", "Evening"],
-    saturdayMain: 1,
-    week: [
-      ["kbSwing", "kbPush"],
-      ["kbLegs", "kbCore"],
-      ["kbFlow", "kbSwing"],
-      ["kbLegs", "kbPush"],
-      ["kbFlow", "kbCore"],
-      ["kbSwing", "kbLegs"],
-      [],
-    ],
-  },
-  {
-    from: "2026-12-30",
-    slots: ["Morning", "Evening"],
-    saturdayMain: 1,
-    week: [
-      ["swing", "legs"],
-      ["full", "upper"],
-      ["swing", "legs"],
-      ["full", "upper"],
-      ["swing", "upper"],
-      ["full", "swing"],
-      [],
-    ],
-  },
-  {
-    from: "",
-    slots: ["Morning", "Late morning", "Afternoon", "Evening"],
-    saturdayMain: 2,
-    week: [
-      ["A", "B", "C", "D"],
-      ["A", "E", "C", "D"],
-      ["A", "B", "C", "D"],
-      ["A", "E", "C", "D"],
-      ["A", "B", "C", "D"],
-      ["A", "E", "B", "D"],
-      [],
-    ],
-  },
-];
-
-/** What to do instead when there's no kettlebell around. */
+/** Each kettlebell session and its match for when there's no kettlebell around. */
 export const AWAY_VERSION: Record<HomeSessionId, AwaySessionId> = {
   kbSwing: "bwSwing",
   kbLegs: "bwLegs",
@@ -99,13 +40,6 @@ export const AWAY_VERSION: Record<HomeSessionId, AwaySessionId> = {
   kbFlow: "bwFlow",
   kbCore: "bwCore",
   kbLong: "bwLong",
-};
-
-export const OLD_AWAY_VERSION: Partial<Record<SessionId, SessionId>> = {
-  swing: "swingAway",
-  legs: "legsAway",
-  upper: "upperAway",
-  full: "fullAway",
 };
 
 export const MEALS = [
@@ -119,8 +53,8 @@ export const SESSIONS: Record<SessionId, Session> = {
     f: "Fat loss, whole body",
     shape: "A",
     minutes: 10,
-    ex: ["swing", "squat", "pushup"],
-    amrap: ["12 two-hand swings", "8 goblet squats", "6 push-ups"],
+    ex: ["swing", "squat", "climber"],
+    amrap: ["12 two-hand swings", "8 goblet squats", "10 mountain climbers each side"],
   },
   kbLegs: {
     n: "Leg cycle",
@@ -135,8 +69,8 @@ export const SESSIONS: Record<SessionId, Session> = {
     f: "Back, chest, shoulders, arms",
     shape: "C",
     minutes: 10,
-    ex: ["row", "pushpress", "pushup"],
-    amrap: ["8 one-arm rows each side", "5 push presses each side", "8 push-ups"],
+    ex: ["row", "pushpress", "press"],
+    amrap: ["8 one-arm rows each side", "5 push presses each side", "6 floor presses each side"],
   },
   kbFlow: {
     n: "One-arm flow",
@@ -160,8 +94,8 @@ export const SESSIONS: Record<SessionId, Session> = {
     f: "Whole body, endurance",
     shape: "A",
     minutes: 20,
-    ex: ["swing", "pushup", "squat", "row", "bug"],
-    amrap: ["10 two-hand swings", "10 push-ups", "10 goblet squats", "5 one-arm rows each side", "5 dead bugs each side"],
+    ex: ["swing", "squat", "row", "pushpress", "bug"],
+    amrap: ["10 two-hand swings", "10 goblet squats", "5 one-arm rows each side", "5 push presses each side", "5 dead bugs each side"],
   },
   bwSwing: {
     n: "Burpee cycle",
@@ -180,20 +114,20 @@ export const SESSIONS: Record<SessionId, Session> = {
     amrap: ["12 glute bridges", "12 squats", "8 reverse lunges each leg"],
   },
   bwPush: {
-    n: "Push and pull",
-    f: "Chest, upper back, shoulders, arms",
+    n: "Back and shoulders",
+    f: "Upper back, shoulders, core",
     shape: "C",
     minutes: 10,
-    ex: ["pushup", "superman", "taps"],
-    amrap: ["8 push-ups", "10 superman pulls", "8 plank shoulder taps each side"],
+    ex: ["superman", "taps", "plank"],
+    amrap: ["10 superman pulls", "8 plank shoulder taps each side", "20-second plank"],
   },
   bwFlow: {
     n: "Floor flow",
     f: "Whole body, balance",
     shape: "E",
     minutes: 10,
-    ex: ["burpee", "pushup", "airlunge"],
-    amrap: ["4 step-back burpees", "6 push-ups", "6 reverse lunges each leg"],
+    ex: ["burpee", "airlunge", "bridge"],
+    amrap: ["4 step-back burpees", "6 reverse lunges each leg", "10 glute bridges"],
     note: "Move from one to the next without stopping.",
   },
   bwCore: {
@@ -209,81 +143,9 @@ export const SESSIONS: Record<SessionId, Session> = {
     f: "Whole body, endurance",
     shape: "A",
     minutes: 20,
-    ex: ["burpee", "pushup", "airsquat", "superman", "bug"],
-    amrap: ["5 step-back burpees", "10 push-ups", "10 squats", "10 superman pulls", "5 dead bugs each side"],
+    ex: ["burpee", "airsquat", "superman", "bridge", "bug"],
+    amrap: ["5 step-back burpees", "10 squats", "10 superman pulls", "10 glute bridges", "5 dead bugs each side"],
   },
-
-  // Earlier plans
-  swing: {
-    n: "Swings and core",
-    f: "Fat loss, glutes, core, grip",
-    shape: "A",
-    ex: ["swing", "carry", "halo", "bug"],
-  },
-  legs: {
-    n: "Legs",
-    f: "Quads, glutes, conditioning",
-    shape: "B",
-    ex: ["squat", "lunge", "swing"],
-    amrap: ["6 goblet squats", "4 reverse lunges each leg", "10 two-hand swings"],
-  },
-  upper: {
-    n: "Upper body",
-    f: "Back, chest, shoulders, arms",
-    shape: "C",
-    ex: ["row", "press", "pushup"],
-    amrap: ["6 one-arm rows each side", "6 floor presses each side", "8 push-ups"],
-  },
-  full: {
-    n: "Full body",
-    f: "Fat loss, whole body",
-    shape: "E",
-    ex: ["swing", "thruster", "pushup"],
-    moves: ["Two-hand swings", "Goblet squat to press", "Push-ups"],
-  },
-  swingAway: {
-    n: "Bridges and core",
-    f: "Glutes, hamstrings, core, heart rate",
-    shape: "A",
-    ex: ["bridge", "climber", "plank"],
-    moves: ["Glute bridges", "Mountain climbers", "Plank"],
-  },
-  legsAway: {
-    n: "Legs",
-    f: "Quads, glutes, conditioning",
-    shape: "B",
-    ex: ["airsquat", "airlunge", "bridge"],
-    amrap: ["12 squats", "6 reverse lunges each leg", "12 glute bridges"],
-  },
-  upperAway: {
-    n: "Upper body",
-    f: "Chest, upper back, shoulders, arms",
-    shape: "C",
-    ex: ["pushup", "superman", "taps"],
-    amrap: ["8 push-ups", "10 superman pulls", "8 plank shoulder taps each side"],
-  },
-  fullAway: {
-    n: "Full body",
-    f: "Fat loss, whole body",
-    shape: "E",
-    ex: ["burpee", "airsquat", "climber"],
-    moves: ["Step-back burpees", "Squats", "Mountain climbers"],
-  },
-  A: { n: "Swings", shape: "A", f: "Fat loss, glutes, hamstrings", ex: ["swing"] },
-  B: {
-    n: "Legs", shape: "B",
-    f: "Quads, glutes, conditioning",
-    ex: ["squat", "lunge", "swing"],
-    amrap: ["6 goblet squats", "4 reverse lunges each leg", "10 two-hand swings"],
-  },
-  C: {
-    n: "Upper body", shape: "C",
-    f: "Back, chest, shoulders, arms",
-    ex: ["row", "press", "pushup"],
-    amrap: ["6 one-arm rows each side", "6 floor presses each side", "8 push-ups"],
-  },
-  D: { n: "Core and grip", shape: "D", f: "Core, grip, posture", ex: ["carry", "halo", "bug"] },
-  E: { n: "Full body", shape: "E", f: "Fat loss, whole body", ex: ["swing", "thruster"] },
 };
 
 export const EXERCISES: Record<string, Exercise> = {
@@ -369,18 +231,6 @@ export const EXERCISES: Record<string, Exercise> = {
     "Straight wrist, knuckles to the ceiling.",
     "Bending your wrist back or bouncing your elbow off the floor.",
     "Easier: press with both hands on the sides of the handle. Harder: lower for 3 seconds.",
-  ],
-  pushup: [
-    "Push-up",
-    [
-      "Hands just wider than your shoulders, legs straight behind you.",
-      "Brace your stomach and glutes so you make one line from head to heels.",
-      "Lower until your chest is a few centimetres from the floor, elbows about 45° from your body.",
-      "Push back to straight arms.",
-    ],
-    "One straight line the whole way.",
-    "Hips sagging, elbows flared wide or half reps.",
-    "Easier: hands on a kitchen bench. Harder: feet raised.",
   ],
   carry: [
     "Suitcase carry or march",
@@ -502,7 +352,7 @@ export const EXERCISES: Record<string, Exercise> = {
   climber: [
     "Mountain climber",
     [
-      "Start at the top of a push-up, hands under your shoulders.",
+      "Start on your hands and toes, arms straight, hands under your shoulders.",
       "Drive one knee towards your chest, then switch legs.",
       "Keep a steady rhythm you can hold for the whole interval.",
     ],
@@ -536,7 +386,7 @@ export const EXERCISES: Record<string, Exercise> = {
   taps: [
     "Plank shoulder tap",
     [
-      "Start at the top of a push-up, feet a bit wider than your hips.",
+      "Start on your hands and toes, arms straight, feet a bit wider than your hips.",
       "Lift one hand to tap the opposite shoulder, then put it back.",
       "Switch sides, moving slowly.",
     ],
@@ -548,13 +398,13 @@ export const EXERCISES: Record<string, Exercise> = {
     "Step-back burpee",
     [
       "From standing, squat down and put your hands on the floor.",
-      "Step one foot back, then the other, into the top of a push-up.",
+      "Step one foot back, then the other, until your body is in one straight line.",
       "Step both feet back in, one at a time.",
       "Stand up tall and reach overhead.",
     ],
     "Stay smooth rather than fast. No jumping, so it is quiet enough for a hotel room.",
     "Letting your hips sag when you step back.",
-    "Easier: hands on a bench or bed. Harder: add a push-up at the bottom.",
+    "Easier: hands on a bench or bed. Harder: finish with a small jump.",
   ],
 };
 

@@ -17,7 +17,7 @@ export function Goals({ app }: { app: App }) {
     <>
       <h1>{next ? `${plural(next.days - app.currentStreakDays, "day")} to ${milestoneTitle(next)}` : `${plural(app.currentStreakDays, "day")} and counting`}</h1>
       <p className="lead">
-        One session a day keeps the streak going. Every week has two gimme days off, and training{" "}
+        One workout a day keeps the streak going. Every week has two gimme days off, and training{" "}
         {PERFECT_WEEK_CHECKINS_REQUIRED} days in a week banks a freeze for a day you miss. You have {app.freezeBank} of{" "}
         {FREEZE_BANK_CAP} freezes.
       </p>

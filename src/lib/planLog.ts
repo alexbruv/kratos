@@ -1,9 +1,9 @@
 /**
- * Everything logged against the plan: sessions, food, steps, weight, shopping ticks, targets.
+ * Everything logged against the plan: workouts, food, steps, weight, shopping ticks, targets.
  *
  * Stored as documents ("day-2026-12-23", "prep-<Monday>", "settings") of flat fields, each
  * carrying the time it was last changed. Merging two devices is then "newest change to each
- * field wins", so ticking a session on the phone and logging lunch on the PC on the same day
+ * field wins", so ticking a workout on the phone and logging lunch on the PC on the same day
  * both survive, and un-ticking something stays un-ticked.
  */
 export type PlanField = readonly [value: unknown, updatedAt: number];
@@ -14,7 +14,11 @@ export const SETTINGS_DOC = "settings";
 export const dayDoc = (date: string) => `day-${date}`;
 export const prepDoc = (monday: string) => `prep-${monday}`;
 
-export const SESSION_SLOTS = [0, 1, 2, 3] as const;
+/**
+ * Any of these being true means a workout was done that day. Today's tick writes the first; the
+ * rest were written when a day had several sessions, or by "Did a different workout".
+ */
+const WORKOUT_FIELDS = ["done.0", "done.1", "done.2", "done.3", "other"] as const;
 
 const DAY_DOC_PATTERN = /^day-(\d{4}-\d{2}-\d{2})$/;
 
@@ -106,29 +110,33 @@ export function loggedDates(log: PlanLog): string[] {
     .sort();
 }
 
-export function isSessionDone(log: PlanLog, date: string, slot: number): boolean {
-  return planValue(log, dayDoc(date), `done.${slot}`) === true;
+export function isWorkoutDone(log: PlanLog, date: string): boolean {
+  return WORKOUT_FIELDS.some((field) => planValue(log, dayDoc(date), field) === true);
 }
 
-export function sessionCount(log: PlanLog, date: string): number {
-  return SESSION_SLOTS.filter((slot) => isSessionDone(log, date, slot)).length;
+/** What to write to tick or un-tick the day. Un-ticking clears every way it could have been ticked. */
+export function workoutFields(log: PlanLog, date: string, done: boolean): Record<string, boolean> {
+  if (done) return { [WORKOUT_FIELDS[0]]: true };
+  const ticked = WORKOUT_FIELDS.filter((field) => planValue(log, dayDoc(date), field) === true);
+  return Object.fromEntries(ticked.map((field) => [field, false]));
 }
 
-/** "I trained, just not from the plan": a gym visit, a run. Counts for the streak like a session. */
-export function isOtherWorkout(log: PlanLog, date: string): boolean {
-  return planValue(log, dayDoc(date), "other") === true;
+/** Steps used to be typed in as a number. Those days count if they reached the old bar's full mark. */
+const OLD_STEPS_GOAL = 8000;
+
+export function isStepsGoalHit(log: PlanLog, date: string): boolean {
+  return planValue(log, dayDoc(date), "steps") === true || planNumber(log, dayDoc(date), "steps") >= OLD_STEPS_GOAL;
 }
 
 /**
- * The days that count for the streak: any day with at least one plan session, any day marked as
- * another workout, and every check-in from before the plan existed. Shared with the reminder
+ * The days that count for the streak: any day with a workout ticked, and every check-in from before the plan existed. Shared with the reminder
  * function, so the app and the server can't disagree about whether today is done.
  */
 export function trainedDates(state: { checkIns?: { date: string }[]; plan?: unknown }): Set<string> {
   const plan = normalizePlan(state.plan);
   const dates = new Set((state.checkIns ?? []).map((c) => c.date));
   for (const date of loggedDates(plan)) {
-    if (sessionCount(plan, date) > 0 || isOtherWorkout(plan, date)) dates.add(date);
+    if (isWorkoutDone(plan, date)) dates.add(date);
   }
   return dates;
 }

@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  awayFields,
   bestRounds,
-  canGoAway,
-  dayLevel,
-  isAwayDay,
-  isOptionalSession,
-  mainSessionCount,
   describeSession,
   extraFoods,
   foodTotals,
@@ -16,14 +10,24 @@ import {
   preppedMealsEaten,
   segmentAt,
   sessionSegments,
-  sessionsForDate,
   shoppingProgress,
   weightAdvice,
 } from "../plan";
-import { dayDoc, mergePlans, normalizePlan, plansEqual, prepDoc, setPlanFields, trainedDates } from "../planLog";
+import {
+  dayDoc,
+  isStepsGoalHit,
+  isWorkoutDone,
+  mergePlans,
+  normalizePlan,
+  plansEqual,
+  prepDoc,
+  setPlanFields,
+  trainedDates,
+  workoutFields,
+} from "../planLog";
 import type { PlanLog } from "../planLog";
-import { AWAY_VERSION, EXERCISES, PLANS, SESSIONS } from "../planData";
-import type { HomeSessionId } from "../planData";
+import { AWAY_VERSION, EXERCISES, SESSIONS } from "../planData";
+import type { SessionId } from "../planData";
 
 const TODAY = "2026-12-23"; // a Wednesday
 
@@ -92,71 +96,46 @@ describe("plan week and sessions", () => {
     expect(planSettings({}, TODAY).start).toBe("2026-12-21");
   });
 
-  it("has two sessions a day, one optional on Saturday, none on Sunday", () => {
-    expect(sessionsForDate({}, "2027-01-04")).toEqual(["kbSwing", "kbPush"]);
-    expect(sessionsForDate({}, "2027-01-10")).toEqual([]);
-    expect([isOptionalSession("2027-01-09", 0), isOptionalSession("2027-01-09", 1)]).toEqual([false, true]);
-    const week = ["04", "05", "06", "07", "08", "09", "10"].map((d) => mainSessionCount(`2027-01-${d}`));
-    expect(week).toEqual([2, 2, 2, 2, 2, 1, 0]);
-  });
-
-  it("keeps earlier plans for the days they covered", () => {
-    expect(sessionsForDate({}, "2026-12-29")).toEqual(["A", "E", "C", "D"]);
-    expect(sessionsForDate({}, "2026-12-30")).toEqual(["swing", "legs"]);
-    expect(sessionsForDate({}, "2027-01-01")).toEqual(["swing", "upper"]);
-    expect(sessionsForDate({}, "2027-01-02")).toEqual(["kbSwing", "kbLegs"]);
-    const away = setPlanFields({}, dayDoc("2026-12-30"), { "away.1": true });
-    expect(sessionsForDate(away, "2026-12-30")).toEqual(["swing", "legsAway"]);
-    expect(mainSessionCount("2026-12-26")).toBe(2);
-    expect([1, 2, 3, 4].map((n) => dayLevel("2026-12-29", n))).toEqual([1, 2, 3, 4]);
-    expect([1, 2, 4].map((n) => dayLevel("2026-12-30", n))).toEqual([2, 4, 4]);
-  });
-
-  it("makes every planned session a warm-up and one unbroken ten-minute AMRAP", () => {
-    for (const id of new Set(PLANS[0].week.flat())) {
-      for (const version of [id, AWAY_VERSION[id as HomeSessionId]]) {
-        const [warmUp, amrap, ...rest] = sessionSegments(version, 1);
-        expect([warmUp.seconds, amrap.seconds, rest.length], version).toEqual([60, 600, 0]);
-        expect(amrap.list!.length, version).toBeGreaterThanOrEqual(3);
-      }
+  it("makes every session a warm-up and one unbroken AMRAP", () => {
+    for (const [id, session] of Object.entries(SESSIONS)) {
+      const seconds = sessionSegments(id as SessionId).map((s) => s.seconds);
+      expect(seconds, id).toEqual([60, id.endsWith("Long") ? 1200 : 600]);
+      expect(session.amrap.length, id).toBeGreaterThanOrEqual(3);
     }
-    expect(sessionSegments("kbLong", 1)[1].seconds).toBe(1200);
+  });
+
+  it("has no push-ups anywhere", () => {
+    expect(JSON.stringify([SESSIONS, EXERCISES])).not.toMatch(/push-?up/i);
   });
 
   it("needs no kettlebell for the away versions, and has a guide for every exercise", () => {
     for (const id of Object.values(AWAY_VERSION)) {
-      const text = JSON.stringify([describeSession(id, 1), sessionSegments(id, 1)]);
+      const text = JSON.stringify([describeSession(id), sessionSegments(id)]);
       expect(text).not.toMatch(/bell|goblet|swing|halo|carry|press/i);
     }
     for (const session of Object.values(SESSIONS)) for (const ex of session.ex) expect(EXERCISES[ex], ex).toBeDefined();
   });
 
-  it("swaps what is left of the day to no-kettlebell and leaves finished sessions alone", () => {
-    const day = "2027-01-04";
-    let log = setPlanFields({}, dayDoc(day), { "done.0": true });
-    log = setPlanFields(log, dayDoc(day), awayFields(log, day, true));
-    expect(sessionsForDate(log, day)).toEqual(["kbSwing", "bwPush"]);
-    expect(isAwayDay(log, day)).toBe(true);
-    log = setPlanFields(log, dayDoc(day), awayFields(log, day, false));
-    expect(sessionsForDate(log, day)).toEqual(["kbSwing", "kbPush"]);
-    expect(isAwayDay(log, day)).toBe(false);
-    expect(canGoAway("2027-01-10")).toBe(false);
-    expect(canGoAway("2026-12-29")).toBe(false);
-  });
-
-  it("builds the swing session up by week", () => {
-    expect(sessionSegments("A", 1)).toHaveLength(6);
-    expect(sessionSegments("A", 1)[1].name).toBe("12 swings");
-    expect(sessionSegments("A", 5)).toHaveLength(7);
-    expect(sessionSegments("A", 7)[1].name).toBe("20 swings");
-    expect(sessionSegments("A", 9)[1].name).toBe("12 swings");
-  });
-
   it("finds the segment for an elapsed time, and runs off the end when finished", () => {
-    const segments = sessionSegments("B", 1); // 30 s warm-up, then 300 s
-    expect(segmentAt(segments, 29.9).index).toBe(0);
-    expect(segmentAt(segments, 30)).toEqual({ index: 1, into: 0 });
-    expect(segmentAt(segments, 330).index).toBe(2);
+    const segments = sessionSegments("kbLegs"); // 60 s warm-up, then 600 s
+    expect(segmentAt(segments, 59.9).index).toBe(0);
+    expect(segmentAt(segments, 60)).toEqual({ index: 1, into: 0 });
+    expect(segmentAt(segments, 660).index).toBe(2);
+  });
+});
+
+describe("daily ticks", () => {
+  it("ticks and un-ticks a workout, including days logged as several sessions", () => {
+    const ticked = setPlanFields({}, dayDoc(TODAY), workoutFields({}, TODAY, true));
+    expect(isWorkoutDone(ticked, TODAY)).toBe(true);
+    const old = logOf({ [dayDoc(TODAY)]: { "done.1": true, "done.3": true, other: true } });
+    expect(isWorkoutDone(old, TODAY)).toBe(true);
+    expect(isWorkoutDone(setPlanFields(old, dayDoc(TODAY), workoutFields(old, TODAY, false)), TODAY)).toBe(false);
+  });
+
+  it("reads the steps tick, and step counts typed in before it existed", () => {
+    const hit = (steps: unknown) => isStepsGoalHit(logOf({ [dayDoc(TODAY)]: { steps } }), TODAY);
+    expect([true, false, 9000, 8000, 7999, null].map(hit)).toEqual([true, false, true, true, false, false]);
   });
 });
 
@@ -212,8 +191,8 @@ describe("weight", () => {
   });
 
   it("keeps the best round count per session", () => {
-    const log = logOf({ [dayDoc("2026-12-21")]: { "rounds.B": 4 }, [dayDoc("2026-12-23")]: { "rounds.B": 3 } });
-    expect(bestRounds(log, "B")).toBe(4);
-    expect(bestRounds(log, "C")).toBe(0);
+    const log = logOf({ [dayDoc("2026-12-21")]: { "rounds.kbLegs": 4 }, [dayDoc("2026-12-23")]: { "rounds.kbLegs": 3 } });
+    expect(bestRounds(log, "kbLegs")).toBe(4);
+    expect(bestRounds(log, "kbPush")).toBe(0);
   });
 });

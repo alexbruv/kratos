@@ -30,11 +30,11 @@ export interface Milestone {
 
 export interface AppState {
   checkIns: CheckIn[]; // days marked done before the plan existed — new ones are derived from `plan`
-  extraWorkouts: ExtraWorkout[]; // bonus workouts logged beyond the day's planned sessions
+  extraWorkouts: ExtraWorkout[]; // bonus workouts logged beyond the day's first
   deletedExtraWorkoutIds: string[]; // tombstones, so an undone entry can't come back from a sync
   milestones: Milestone[]; // built-in (seeded once) + custom, merged
   deletedMilestoneIds: string[]; // tombstones — deletion is permanent and wins over any sync
-  plan: PlanLog; // sessions, food, steps, weight and prep ticks — see planLog.ts
+  plan: PlanLog; // workouts, food, steps, weight and prep ticks — see planLog.ts
   freezeBank: number; // available *regular* freezes, capped (default max FREEZE_BANK_CAP)
   freezeUsedDates: string[]; // dates protected by a regular freeze — costs a bank slot
   gimmeUsedDates: string[]; // dates protected by a free weekly "gimme" day — costs nothing
