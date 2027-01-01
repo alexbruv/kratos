@@ -9,6 +9,7 @@ import { formatDay, formatNumber, LONG_DAY, plural } from "../lib/format";
 import { generateId, milestoneTitle, nextMilestone } from "../lib/milestones";
 import {
   awayFields,
+  bestRounds,
   canGoAway,
   describeSession,
   extraFoods,
@@ -112,6 +113,7 @@ export function Today({
               </span>
               <h3>{SESSIONS[id].n}</h3>
               <p className="s">{describeSession(id, week)}</p>
+              {bestRounds(log, id) > 0 && <p className="s">Your best: {plural(bestRounds(log, id), "round")}</p>}
               <div className="row">
                 <button type="button" className="btn" disabled={ahead} onClick={() => onStart({ session: id, slot, week })}>
                   {on ? "Go again" : "Start timer"}

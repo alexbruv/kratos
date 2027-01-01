@@ -212,6 +212,7 @@ export function SessionTimer({
                       </span>
                     ))
                   : segment.detail}
+                {segment.list && segment.detail && <small>{segment.detail}</small>}
               </p>
               <div key={left < 4 ? left : "steady"} className={`clock${left < 4 ? " tick" : ""}`} role="timer">
                 {left > 99 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : left}

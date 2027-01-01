@@ -1,17 +1,6 @@
 import { addDaysStr, daysBetween, mondayIndexOfWeek, mondayOfWeek } from "./dates";
-import {
-  AWAY_VERSION,
-  MEALS,
-  OLD_SLOTS,
-  OLD_WEEK_PLAN,
-  SESSIONS,
-  SHOPPING,
-  SLOTS,
-  SNACKS,
-  TEN_MINUTE_PLAN_FROM,
-  WEEK_PLAN,
-} from "./planData";
-import type { HomeSessionId, OldSessionId, SessionId } from "./planData";
+import { AWAY_VERSION, MEALS, OLD_AWAY_VERSION, PLANS, SESSIONS, SHOPPING, SNACKS } from "./planData";
+import type { Plan, SessionId } from "./planData";
 import {
   dayDoc,
   isSessionDone,
@@ -54,12 +43,14 @@ export function planWeek(start: string, date: string): number {
   return Math.max(1, Math.floor(daysBetween(start, date) / 7) + 1);
 }
 
-const usesOldPlan = (date: string) => date < TEN_MINUTE_PLAN_FROM;
+const planFor = (date: string): Plan => PLANS.find((plan) => date >= plan.from)!;
 
 /** The sessions as planned, before swapping any for the no-kettlebell version. */
-function plannedSessions(date: string): readonly (HomeSessionId | OldSessionId)[] {
-  return (usesOldPlan(date) ? OLD_WEEK_PLAN : WEEK_PLAN)[mondayIndexOfWeek(date)];
+function plannedSessions(date: string): readonly SessionId[] {
+  return planFor(date).week[mondayIndexOfWeek(date)];
 }
+
+const AWAY: Partial<Record<SessionId, SessionId>> = { ...OLD_AWAY_VERSION, ...AWAY_VERSION };
 
 const awayField = (slot: number) => `away.${slot}`;
 
@@ -67,13 +58,11 @@ const isAway = (log: PlanLog, date: string, slot: number) =>
   planValue(log, dayDoc(date), awayField(slot)) === true;
 
 export function sessionsForDate(log: PlanLog, date: string): readonly SessionId[] {
-  return plannedSessions(date).map((id, slot) =>
-    id in AWAY_VERSION && isAway(log, date, slot) ? AWAY_VERSION[id as HomeSessionId] : id,
-  );
+  return plannedSessions(date).map((id, slot) => (isAway(log, date, slot) && AWAY[id]) || id);
 }
 
 export function canGoAway(date: string): boolean {
-  return !usesOldPlan(date) && plannedSessions(date).length > 0;
+  return plannedSessions(date).some((id) => AWAY[id]);
 }
 
 /** Slots still to do. Once a session is ticked, its version is history and shouldn't change. */
@@ -96,12 +85,12 @@ export function awayFields(log: PlanLog, date: string, away: boolean): Record<st
 }
 
 export function slotName(date: string, slot: number): string {
-  return (usesOldPlan(date) ? OLD_SLOTS : SLOTS)[slot];
+  return planFor(date).slots[slot];
 }
 
 /** Saturday's later sessions are a bonus; everything else is the main plan. */
 export function isOptionalSession(date: string, slot: number): boolean {
-  return mondayIndexOfWeek(date) === 5 && slot >= (usesOldPlan(date) ? 2 : 1);
+  return mondayIndexOfWeek(date) === 5 && slot >= planFor(date).saturdayMain;
 }
 
 export function mainSessionCount(date: string): number {
@@ -120,7 +109,7 @@ export const swingReps = (week: number) => (week < 3 || week === 9 ? 12 : week <
 export const swingMinutes = (week: number) => (week === 5 || week === 6 ? 6 : 5);
 
 export function describeSession(id: SessionId, week: number): string {
-  const { amrap, moves } = SESSIONS[id];
+  const { amrap, moves, minutes } = SESSIONS[id];
   switch (id) {
     case "swing":
       return `${swingReps(week)} two-hand swings at the top of every minute for ${swingMinutes(week)} minutes, then carries, halos and dead bugs`;
@@ -138,8 +127,13 @@ export function describeSession(id: SessionId, week: number): string {
     case "B":
     case "C":
       return `As many rounds as you can in 5 minutes: ${amrap!.join(", ")}`;
-    default:
+    case "legs":
+    case "upper":
+    case "legsAway":
+    case "upperAway":
       return `Two 4-minute blocks, as many rounds as you can: ${amrap!.join(", ")}`;
+    default:
+      return `${minutes}-minute AMRAP: ${amrap!.join(", ")}`;
   }
 }
 
@@ -188,9 +182,16 @@ function intervalSegments(moves: readonly string[], count: number, work: number,
 }
 
 export function sessionSegments(id: SessionId, week: number): Segment[] {
-  const { amrap, moves } = SESSIONS[id];
+  const { amrap, moves, minutes, note } = SESSIONS[id];
   switch (id) {
-    // The current plan: a minute to warm up and nine of work, ten in all.
+    // The current plan: a minute to warm up, then one unbroken AMRAP clock.
+    default:
+      return [
+        { seconds: 60, name: "Warm up", detail: id in AWAY_VERSION ? LONG_BELL_WARM_UP : AWAY_WARM_UP },
+        { seconds: minutes! * 60, name: `${minutes}-minute AMRAP`, list: amrap, detail: note },
+      ];
+
+    // 30 December 2026 to 1 January 2027: ten minutes in all, part intervals and part AMRAP.
     case "swing":
       return [
         { seconds: 60, name: "Warm up", detail: LONG_BELL_WARM_UP },

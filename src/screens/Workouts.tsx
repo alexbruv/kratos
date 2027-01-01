@@ -37,7 +37,7 @@ export function Workouts({ week, onStart }: { week: number; onStart: (run: Timer
     <>
       <h1>Two ten-minute sessions a day</h1>
       <p className="lead">
-        Leave at least an hour between them. Work at about 7 out of 10 and stop each set with 2–3 good reps left. Stop any
+        Each is an AMRAP: as many rounds as possible before the clock runs out, resting only when you need to. Leave at least an hour between them. Work at about 7 out of 10 and stop each set with 2–3 good reps left. Stop any
         exercise that causes sharp pain.
       </p>
       <section>
@@ -47,7 +47,7 @@ export function Workouts({ week, onStart }: { week: number; onStart: (run: Timer
       <section>
         <h2>No kettlebell</h2>
         <p className="m sub">
-          The same four sessions with nothing but floor space. Choose “No kettlebell” on Today and they replace that day’s
+          A match for each session, with nothing but floor space. Choose “No kettlebell” on Today and they replace that day’s
           plan.
         </p>
         <SessionTiles ids={AWAY} week={week} onStart={onStart} />
@@ -78,7 +78,7 @@ export function Workouts({ week, onStart }: { week: number; onStart: (run: Timer
         </div>
         <div>
           <h2>How it builds</h2>
-          <p className="m sub">You are in week {week}. The timer uses the right swing count for the week.</p>
+          <p className="m sub">You are in week {week}.</p>
           {PROGRESSION.map(([from, to, title, detail]) => (
             <div key={from} className={`li${week >= from && week <= to ? " now" : ""}`}>
               <div>

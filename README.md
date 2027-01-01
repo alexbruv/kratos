@@ -7,13 +7,13 @@ This build is intentionally single-user (see **Sync** below): every device that 
 ## What's where
 
 - **Today**: the day's sessions with timers (with a switch for when there's no kettlebell around), the streak, food against targets, snacks, steps, weigh-in.
-- **Workouts**: the four kettlebell sessions and their no-kettlebell versions, how to do each exercise, and how the plan builds week by week.
+- **Workouts**: the kettlebell AMRAPs and their no-kettlebell versions, how to do each exercise, and how the plan builds week by week.
 - **Meals**: the ten prepped meals, this week's menu, shopping list, cook-up checklist, recipes.
 - **Progress**: weight chart, totals, your targets, and a calendar of every day.
 - **Goals**: streak and extra-workout rewards, all editable.
 - **Settings** (top right): reminder, light/dark, backup, reset.
 
-The programme, menus and recipes are plain data in `src/lib/planData.ts`. Days before `TEN_MINUTE_PLAN_FROM` used an earlier plan (four 5-minute sessions), kept there so old logs still read correctly.
+The programme, menus and recipes are plain data in `src/lib/planData.ts`. `PLANS` lists each version of the week with the date it started, so old logs still read correctly.
 
 ### What counts for the streak
 

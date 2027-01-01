@@ -283,3 +283,4 @@ dialog .slots span { color: var(--on); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.mid small { display: block; max-width: 34ch; margin: 12px auto 0; font-size: 16px; line-height: 1.4; }

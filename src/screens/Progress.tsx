@@ -44,8 +44,8 @@ export function Progress({ app, onOpenDay }: { app: ReturnType<typeof useAppStat
     [`${recap.daysTrained}/${recap.daysElapsed}`, `days trained in ${recap.monthLabel.split(" ")[0]}`],
     [app.totalDays, "days trained in total"],
     [app.longestStreakDays, "longest streak, days"],
-    [bestRounds(log, "legs") || "–", "best Legs rounds"],
-    [bestRounds(log, "upper") || "–", "best Upper body rounds"],
+    [bestRounds(log, "kbLegs") || "–", "best Leg cycle rounds"],
+    [bestRounds(log, "kbPush") || "–", "best Push and pull rounds"],
     [lastWaist ? planNumber(log, dayDoc(lastWaist), "waist") : "–", "waist, cm"],
   ];
 

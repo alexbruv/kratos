@@ -6,10 +6,14 @@
  */
 export type ShapeId = "A" | "B" | "C" | "D" | "E";
 
-export type HomeSessionId = "swing" | "legs" | "upper" | "full";
-export type AwaySessionId = "swingAway" | "legsAway" | "upperAway" | "fullAway";
-/** The first version of the plan: four 5-minute sessions a day. Only for days before the switch. */
-export type OldSessionId = "A" | "B" | "C" | "D" | "E";
+/** The current plan. Give a session a new id if its reps change, so best rounds stay comparable. */
+export type HomeSessionId = "kbSwing" | "kbLegs" | "kbPush" | "kbFlow" | "kbCore" | "kbLong";
+export type AwaySessionId = "bwSwing" | "bwLegs" | "bwPush" | "bwFlow" | "bwCore" | "bwLong";
+/** Earlier plans, kept only so days logged under them still read right. */
+export type OldSessionId =
+  | ("A" | "B" | "C" | "D" | "E") // four 5-minute sessions a day
+  | ("swing" | "legs" | "upper" | "full") // two a day, part intervals and part AMRAP
+  | ("swingAway" | "legsAway" | "upperAway" | "fullAway");
 export type SessionId = HomeSessionId | AwaySessionId | OldSessionId;
 
 export interface Session {
@@ -18,6 +22,8 @@ export interface Session {
   shape: ShapeId; // shape and colour on screen
   ex: readonly string[]; // keys into EXERCISES
   amrap?: readonly string[]; // one round, for "as many rounds as possible" sessions
+  minutes?: number; // length of the AMRAP clock, on the current plan
+  note?: string; // how to run the round, if the list doesn't say it all
   moves?: readonly string[]; // for sessions that alternate work and rest
 }
 
@@ -32,41 +38,75 @@ export type Exercise = readonly [
 
 export type ProgressionStep = readonly [from: number, to: number, title: string, detail: string];
 
-/** Days from here on use WEEK_PLAN; earlier ones keep OLD_WEEK_PLAN so past logs still read right. */
-export const TEN_MINUTE_PLAN_FROM = "2026-12-30";
+export interface Plan {
+  from: string; // first day it applies to
+  slots: readonly string[]; // time of day for each session
+  saturdayMain: number; // Saturday sessions after this many are optional
+  week: readonly (readonly SessionId[])[]; // Monday first; Sunday is steps only
+}
 
-/** Two 10-minute sessions a day, Monday first. Saturday's second is optional, Sunday is steps only. */
-export const WEEK_PLAN: readonly (readonly HomeSessionId[])[] = [
-  ["swing", "legs"],
-  ["full", "upper"],
-  ["swing", "legs"],
-  ["full", "upper"],
-  ["swing", "upper"],
-  ["full", "swing"],
-  [],
+/** Newest first. To change the week, add a plan on top rather than editing one already in use. */
+export const PLANS: readonly Plan[] = [
+  {
+    from: "2027-01-02",
+    slots: ["Morning", "Evening"],
+    saturdayMain: 1,
+    week: [
+      ["kbSwing", "kbPush"],
+      ["kbLegs", "kbCore"],
+      ["kbFlow", "kbSwing"],
+      ["kbLegs", "kbPush"],
+      ["kbFlow", "kbCore"],
+      ["kbSwing", "kbLegs"],
+      [],
+    ],
+  },
+  {
+    from: "2026-12-30",
+    slots: ["Morning", "Evening"],
+    saturdayMain: 1,
+    week: [
+      ["swing", "legs"],
+      ["full", "upper"],
+      ["swing", "legs"],
+      ["full", "upper"],
+      ["swing", "upper"],
+      ["full", "swing"],
+      [],
+    ],
+  },
+  {
+    from: "",
+    slots: ["Morning", "Late morning", "Afternoon", "Evening"],
+    saturdayMain: 2,
+    week: [
+      ["A", "B", "C", "D"],
+      ["A", "E", "C", "D"],
+      ["A", "B", "C", "D"],
+      ["A", "E", "C", "D"],
+      ["A", "B", "C", "D"],
+      ["A", "E", "B", "D"],
+      [],
+    ],
+  },
 ];
 
-/** What to do instead, slot for slot, when there's no kettlebell around. */
+/** What to do instead when there's no kettlebell around. */
 export const AWAY_VERSION: Record<HomeSessionId, AwaySessionId> = {
+  kbSwing: "bwSwing",
+  kbLegs: "bwLegs",
+  kbPush: "bwPush",
+  kbFlow: "bwFlow",
+  kbCore: "bwCore",
+  kbLong: "bwLong",
+};
+
+export const OLD_AWAY_VERSION: Partial<Record<SessionId, SessionId>> = {
   swing: "swingAway",
   legs: "legsAway",
   upper: "upperAway",
   full: "fullAway",
 };
-
-export const SLOTS = ["Morning", "Evening"] as const;
-
-export const OLD_WEEK_PLAN: readonly (readonly OldSessionId[])[] = [
-  ["A", "B", "C", "D"],
-  ["A", "E", "C", "D"],
-  ["A", "B", "C", "D"],
-  ["A", "E", "C", "D"],
-  ["A", "B", "C", "D"],
-  ["A", "E", "B", "D"],
-  [],
-];
-
-export const OLD_SLOTS = ["Morning", "Late morning", "Afternoon", "Evening"] as const;
 
 export const MEALS = [
   { id: "l", name: "Lunch", kj: 2340, protein: 48 },
@@ -74,6 +114,106 @@ export const MEALS = [
 ] as const;
 
 export const SESSIONS: Record<SessionId, Session> = {
+  kbSwing: {
+    n: "Swing cycle",
+    f: "Fat loss, whole body",
+    shape: "A",
+    minutes: 10,
+    ex: ["swing", "squat", "pushup"],
+    amrap: ["12 two-hand swings", "8 goblet squats", "6 push-ups"],
+  },
+  kbLegs: {
+    n: "Leg cycle",
+    f: "Quads, glutes, hamstrings",
+    shape: "B",
+    minutes: 10,
+    ex: ["deadlift", "squat", "lunge"],
+    amrap: ["10 deadlifts", "8 goblet squats", "6 reverse lunges each leg"],
+  },
+  kbPush: {
+    n: "Push and pull",
+    f: "Back, chest, shoulders, arms",
+    shape: "C",
+    minutes: 10,
+    ex: ["row", "pushpress", "pushup"],
+    amrap: ["8 one-arm rows each side", "5 push presses each side", "8 push-ups"],
+  },
+  kbFlow: {
+    n: "One-arm flow",
+    f: "Whole body, grip, balance",
+    shape: "E",
+    minutes: 10,
+    ex: ["clean", "pushpress", "racklunge"],
+    amrap: ["5 cleans each side", "5 push presses each side", "5 racked reverse lunges each side"],
+    note: "All three on one side without putting the bell down, then switch. Both sides make a round.",
+  },
+  kbCore: {
+    n: "Core and carry",
+    f: "Core, grip, posture",
+    shape: "D",
+    minutes: 10,
+    ex: ["carry", "halo", "bug", "climber"],
+    amrap: ["20 marching steps each hand", "5 halos each way", "6 dead bugs each side", "10 mountain climbers each side"],
+  },
+  kbLong: {
+    n: "The long one",
+    f: "Whole body, endurance",
+    shape: "A",
+    minutes: 20,
+    ex: ["swing", "pushup", "squat", "row", "bug"],
+    amrap: ["10 two-hand swings", "10 push-ups", "10 goblet squats", "5 one-arm rows each side", "5 dead bugs each side"],
+  },
+  bwSwing: {
+    n: "Burpee cycle",
+    f: "Fat loss, whole body",
+    shape: "A",
+    minutes: 10,
+    ex: ["burpee", "airsquat", "climber"],
+    amrap: ["5 step-back burpees", "10 squats", "10 mountain climbers each side"],
+  },
+  bwLegs: {
+    n: "Leg cycle",
+    f: "Quads, glutes, hamstrings",
+    shape: "B",
+    minutes: 10,
+    ex: ["bridge", "airsquat", "airlunge"],
+    amrap: ["12 glute bridges", "12 squats", "8 reverse lunges each leg"],
+  },
+  bwPush: {
+    n: "Push and pull",
+    f: "Chest, upper back, shoulders, arms",
+    shape: "C",
+    minutes: 10,
+    ex: ["pushup", "superman", "taps"],
+    amrap: ["8 push-ups", "10 superman pulls", "8 plank shoulder taps each side"],
+  },
+  bwFlow: {
+    n: "Floor flow",
+    f: "Whole body, balance",
+    shape: "E",
+    minutes: 10,
+    ex: ["burpee", "pushup", "airlunge"],
+    amrap: ["4 step-back burpees", "6 push-ups", "6 reverse lunges each leg"],
+    note: "Move from one to the next without stopping.",
+  },
+  bwCore: {
+    n: "Core cycle",
+    f: "Core, glutes, posture",
+    shape: "D",
+    minutes: 10,
+    ex: ["plank", "bug", "bridge", "climber"],
+    amrap: ["20-second plank", "6 dead bugs each side", "10 glute bridges", "10 mountain climbers each side"],
+  },
+  bwLong: {
+    n: "The long one",
+    f: "Whole body, endurance",
+    shape: "A",
+    minutes: 20,
+    ex: ["burpee", "pushup", "airsquat", "superman", "bug"],
+    amrap: ["5 step-back burpees", "10 push-ups", "10 squats", "10 superman pulls", "5 dead bugs each side"],
+  },
+
+  // Earlier plans
   swing: {
     n: "Swings and core",
     f: "Fat loss, glutes, core, grip",
@@ -276,6 +416,54 @@ export const EXERCISES: Record<string, Exercise> = {
     "Pressing before your legs have straightened.",
     "Easier: leave out the press.",
   ],
+  deadlift: [
+    "Kettlebell deadlift",
+    [
+      "Stand with the bell between your feet, in line with your ankles.",
+      "Push your hips back, bend your knees a little and take the handle in both hands.",
+      "Brace, then push the floor away until you stand tall.",
+      "Push your hips back again to lower it to the same spot.",
+    ],
+    "Flat back, arms straight, bell close to your legs.",
+    "Rounding your back to reach the handle.",
+    "Easier: stand the bell on a step. Harder: lower for 3 seconds.",
+  ],
+  clean: [
+    "One-arm clean",
+    [
+      "Start as for a swing, one hand on the handle, bell between your legs.",
+      "Snap your hips forward and keep your elbow close, so the bell rises up your body.",
+      "Slide your hand through the handle as it comes up, letting the bell roll around your wrist.",
+      "Finish with the bell resting on your forearm, fist under your chin, elbow tucked in.",
+      "Tip it forward and let it swing back between your legs for the next one.",
+    ],
+    "Your hips lift the bell. Zip it up your body as if closing a jacket.",
+    "Swinging it out wide, so it flips over and bangs your forearm.",
+    "Easier: lift it to your chest with both hands. Practise slow singles before you do these on a clock.",
+  ],
+  pushpress: [
+    "One-arm push press",
+    [
+      "Hold the bell at your shoulder, resting on your forearm, elbow tucked in.",
+      "Dip your knees a few centimetres, chest up.",
+      "Drive up through your legs and use that push to send the bell overhead.",
+      "Lock your arm out with your biceps by your ear, then lower under control.",
+    ],
+    "Legs start it, arm finishes it. Squeeze your glutes at the top.",
+    "Leaning back to get the bell up.",
+    "Easier: press with both hands on the bell. Stop the set if your shoulder pinches.",
+  ],
+  racklunge: [
+    "Racked reverse lunge",
+    [
+      "Hold the bell at your shoulder on one side, elbow tucked in.",
+      "Step back with the leg on the same side as the bell and lower until that knee nearly touches the floor.",
+      "Push through your front heel to stand.",
+    ],
+    "Ribs down and shoulders level, as if holding a bell on both sides.",
+    "Leaning towards or away from the bell.",
+    "Easier: hold the bell at your chest in both hands.",
+  ],
   airsquat: [
     "Squat, no weight",
     [
@@ -371,21 +559,11 @@ export const EXERCISES: Record<string, Exercise> = {
 };
 
 export const PROGRESSION: readonly ProgressionStep[] = [
-  [1, 2, "12 swings a minute", "Follow the plan as written. Learn the form and fit in both sessions."],
-  [3, 4, "15 swings a minute", "Try to beat your round count in Legs and Upper body."],
-  [
-    5,
-    6,
-    "Swings go to 6 minutes",
-    "Or switch to one-arm swings, 8 each side. Add an extra session on two days.",
-  ],
-  [
-    7,
-    8,
-    "20 swings a minute",
-    "Or 10 one-arm swings each side. If that is easy, a 24 kg bell for swings is the next buy.",
-  ],
-  [9, 9, "One easier week", "Back to 12 swings a minute, then carry on."],
+  [1, 2, "Find your pace", "Move steadily and learn the clean and push press. The round count doesn't matter yet."],
+  [3, 4, "Set your scores", "Log your rounds every time and try to beat them by one."],
+  [5, 6, "Fewer breaks", "Hold the same pace from the first round to the last. Add the 20-minute one as an extra."],
+  [7, 8, "Go for your best", "Chase a best score in each cycle. If that is easy, a 24 kg bell for swings is the next buy."],
+  [9, 9, "One easier week", "Aim for about two thirds of your best rounds, then carry on."],
 ];
 
 export const MENUS: readonly (readonly [lunch: string, dinner: string])[] = [
