@@ -1,3 +1,4 @@
+import { Logo } from "./Logo";
 import type { Screen } from "../lib/screens";
 
 const TABS: [Screen, string][] = [
@@ -11,7 +12,7 @@ const TABS: [Screen, string][] = [
 export function Header({ screen, streak }: { screen: Screen; streak: number }) {
   return (
     <header>
-      <b>Kratos</b>
+      <Logo />
       <nav aria-label="Sections">
         {TABS.map(([id, label]) => (
           <a key={id} href={`#${id}`} aria-current={id === screen ? "page" : undefined}>

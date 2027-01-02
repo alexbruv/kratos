@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#e0182d"/>
-  <path d="M512 300v100a112 112 0 0 1-112 112H190z" fill="#ffc900"/>
-  <path d="M0 0h200L0 200z" fill="#1447e6"/>
-  <path transform="translate(76 62) scale(3.6)" fill="#fff" fill-rule="evenodd" d="M30 40C22 8 78 8 70 40a36 36 0 1 1-40 0zm10-5q10-4 20 0c3-19-23-19-20 0z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><clipPath id="t"><rect width="100" height="100" rx="22"/></clipPath></defs><g clip-path="url(#t)"><rect width="100" height="100" fill="#ffc900"/><path fill="#1447e6" d="M18 140V50a32 32 0 0 1 64 0v90z"/><path fill="#fff" d="M26 50Q50 20 74 50 50 78 26 50z"/><circle cx="50" cy="49" r="11.5" fill="#e0182d"/><circle cx="50" cy="49" r="5.500" fill="#12131a"/><path d="M28 30Q50 16 72 30" fill="none" stroke="#12131a" stroke-width="6.500" stroke-linecap="round"/><path fill="#12131a" d="M38 80h24v6H38z"/><path fill="#fff" d="M44 80h6v6h-6z"/></g></svg>

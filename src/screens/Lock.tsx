@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Backdrop } from "../components/Backdrop";
+import { Logo } from "../components/Logo";
 import { NewPin, PinPad } from "../components/PinPad";
 import { fetchPinSet, submitPin } from "../lib/auth";
 
@@ -21,6 +22,7 @@ export function Lock() {
     <>
       <Backdrop />
       <main className="tm lock">
+        <Logo className="logo big" />
         {pinSet === "unreachable" && (
           <div className="mid">
             <h2>Can’t reach Kratos</h2>
